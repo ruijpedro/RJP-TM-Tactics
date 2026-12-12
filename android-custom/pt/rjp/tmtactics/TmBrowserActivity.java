@@ -60,6 +60,10 @@ public class TmBrowserActivity extends Activity {
         bar2.addView(preview,new LinearLayout.LayoutParams(0,dp(42),1.2f));
         bar2.addView(match,new LinearLayout.LayoutParams(0,dp(42),1));
         bar2.addView(rival,new LinearLayout.LayoutParams(0,dp(42),1));
+        final String intentMode=getIntent().getStringExtra("start_page");
+        final boolean focusedPreview="preview".equals(intentMode);
+        final boolean focusedReport="report".equals(intentMode);
+        final Button focusedImport=button(focusedPreview?"⇩ IMPORTAR PRÉ-JOGO":focusedReport?"⇩ IMPORTAR PÓS-JOGO":"⇩ Importar página TM");
         pageLabel=new TextView(this);pageLabel.setTextColor(Color.rgb(202,235,213));pageLabel.setTextSize(11);
         pageLabel.setPadding(dp(12),dp(4),dp(12),dp(6));pageLabel.setText("TM — inicia sessão e abre Plantel → Jogadores");
         web=new WebView(this);WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);
@@ -79,7 +83,17 @@ public class TmBrowserActivity extends Activity {
                 pageLabel.setText("TM · "+url.replace("https://", "").replace("www.",""));
             }
         });
-        root.addView(bar);root.addView(bar2);Button profile=button("⇩ Importar perfil do jogador");root.addView(profile,new LinearLayout.LayoutParams(-1,dp(42)));profile.setOnClickListener(v->capturePlayer());root.addView(pageLabel);
+        root.addView(bar);root.addView(bar2);
+        if(focusedPreview||focusedReport){
+            root.addView(focusedImport,new LinearLayout.LayoutParams(-1,dp(49)));
+            focusedImport.setOnClickListener(v->{if(focusedPreview)capturePreview();else captureMatch();});
+            pageLabel.setText(focusedPreview?
+                "TM → Calendário → Preview do próximo jogo → ⇩ IMPORTAR PRÉ-JOGO":
+                "TM → jogo concluído → Relatório final → ⇩ IMPORTAR PÓS-JOGO");
+        }
+        Button profile=button("⇩ Importar perfil do jogador");
+        root.addView(profile,new LinearLayout.LayoutParams(-1,dp(42)));
+        profile.setOnClickListener(v->capturePlayer());root.addView(pageLabel);
         root.addView(web,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
         back.setOnClickListener(v->{if(web.canGoBack())web.goBack();else finish();});
@@ -90,7 +104,8 @@ public class TmBrowserActivity extends Activity {
         match.setOnClickListener(v->captureMatch());
         rival.setOnClickListener(v->captureRival());
         close.setOnClickListener(v->finish());
-        web.loadUrl("market".equals(getIntent().getStringExtra("start_page"))?"https://trophymanager.com/transfer/":"home".equals(getIntent().getStringExtra("start_page"))?HOME:START);
+        web.loadUrl("market".equals(intentMode)?"https://trophymanager.com/transfer/":
+            ("home".equals(intentMode)||focusedPreview||focusedReport)?HOME:START);
     }
     /** Apenas após clique, e apenas se a página atual expuser uma lista pública com atributos.
      * Não tentamos descobrir dados privados nem inferir atletas a partir do nome do clube.
@@ -151,7 +166,7 @@ public class TmBrowserActivity extends Activity {
         String js="(function(){try{"+
           "var t=document.body?document.body.innerText:'';"+
           "var s=(typeof SESSION!=='undefined'?SESSION:window.SESSION)||{};"+
-          "return JSON.stringify({title:document.title,url:location.href,text:t.slice(0,25000),club:s.clubname||''});"+
+          "return JSON.stringify({kind:'previewCapture',captureType:'preview',title:document.title,url:location.href,text:t.slice(0,25000),club:s.clubname||''});"+
           "}catch(e){return JSON.stringify({error:String(e.message||e)});}})()";
         web.evaluateJavascript(js,value->{
             try{
@@ -160,6 +175,11 @@ public class TmBrowserActivity extends Activity {
                 JSONObject payload=new JSONObject((String)decoded);
                 if(payload.has("error"))throw new Exception(payload.optString("error"));
                 if(payload.optString("text").trim().length()<30)throw new Exception("A página ainda não carregou ou não tem texto. Abre o Preview do próximo jogo.");
+                String snapshot=(payload.optString("title")+" "+payload.optString("text")).toLowerCase(java.util.Locale.ROOT);
+                if(!(snapshot.contains("preview")||snapshot.contains("antevis")||snapshot.contains("próximo jogo")||
+                     snapshot.contains("proximo jogo")||snapshot.contains("next match")||snapshot.contains("calendário")||
+                     snapshot.contains("calendar")||snapshot.contains("fixture")))
+                    throw new Exception("Abre o Preview ou calendário do próximo jogo. A página atual não é uma antevisão.");
                 if(payload.toString().length()>130000)throw new Exception("A página é demasiado grande.");
                 new AlertDialog.Builder(this)
                   .setTitle("Importar página TM")
@@ -216,7 +236,7 @@ public class TmBrowserActivity extends Activity {
                 links.push({playerId:id,name:String(el.innerText||el.title||'').trim().slice(0,90),tags:tags});
               }
               var s=(typeof SESSION!=='undefined'?SESSION:window.SESSION)||{};
-              return JSON.stringify({kind:'matchDom',url:location.origin+location.pathname,
+              return JSON.stringify({kind:'matchDom',captureType:'post',url:location.origin+location.pathname,
                 title:String(document.title||'').slice(0,160),club:String(s.clubname||'').slice(0,100),
                 text:text,domLinks:links});
             }catch(e){return JSON.stringify({error:String(e.message||e)});}})()
@@ -228,6 +248,14 @@ public class TmBrowserActivity extends Activity {
                 JSONObject payload=new JSONObject((String)decoded);
                 if(payload.has("error"))throw new Exception(payload.optString("error"));
                 if(payload.optString("text").trim().length()<20)throw new Exception("Abre primeiro o relatório da partida.");
+                String page=payload.optString("text").toLowerCase(java.util.Locale.ROOT);
+                boolean reportHeader=page.contains("relatório do jogo")||page.contains("relatorio do jogo")||
+                    page.contains("match report")||page.contains("game report");
+                boolean ratingsHeader=page.contains("relatório dos jogadores")||
+                    page.contains("relatorio dos jogadores")||page.contains("player report")||
+                    page.contains("player ratings");
+                if(!reportHeader||!ratingsHeader)
+                    throw new Exception("Esta página ainda não é o relatório final. Abre o jogo concluído → Relatório e repete a importação.");
                 if(payload.toString().length()>300000)throw new Exception("Dados demasiado extensos para importação.");
                 int count=payload.optJSONArray("domLinks")==null?0:payload.optJSONArray("domLinks").length();
                 new AlertDialog.Builder(this).setTitle("Ler relatório do jogo")
