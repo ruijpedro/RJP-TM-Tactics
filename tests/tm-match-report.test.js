@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseMatchReportCapture,sanitizeMatchReportEvidence} from '../src/tm-match-report.js';
+import {parseMatchReportCapture,parsePastedMatchReport,sanitizeMatchReportEvidence} from '../src/tm-match-report.js';
 
 const page={
  kind:'matchDom',url:'https://trophymanager.com/matches/987',
@@ -47,4 +47,33 @@ test('sanitiza evidências de relatório, limites e domínio',()=>{
  assert.equal(stored.events.length,60);assert.equal(stored.ratings.length,1);
  assert.equal(stored.stats.shots.home,8);
  assert.equal(sanitizeMatchReportEvidence({...x,sourceUrl:'https://evil.example/'}),null);
+});
+
+test('texto colado na WebApp é identificado como origem não verificada',()=>{
+ const parsed=parsePastedMatchReport(page.text,'A.D.C.R. Pereira');
+ assert.equal(parsed.sourceKind,'manual');
+ assert.equal(parsed.sourceUrl,'');
+ assert.equal(parsed.suggestedVenue,'casa');
+ assert.match(parsed.note,/não é possível verificar a origem/i);
+ const safe=sanitizeMatchReportEvidence(parsed);
+ assert.equal(safe.sourceKind,'manual');
+ assert.equal(safe.sourceUrl,'');
+ assert.deepEqual(safe.stats.shots,{home:8,away:4});
+});
+test('não permite mascarar URL de outro domínio como captura manual',()=>{
+ assert.throws(()=>parseMatchReportCapture({...page,captureMethod:'manual',url:'https://atacante.example'}),/Apenas capturas/);
+ assert.equal(sanitizeMatchReportEvidence({sourceKind:'manual',sourceUrl:'https://trophymanager.com/matches/42'}),null);
+ assert.equal(sanitizeMatchReportEvidence({sourceUrl:'https://atacante.example/matches/1'}),null);
+ assert.throws(()=>parsePastedMatchReport(' ', 'A.D.C.R. Pereira'),/Cola o texto/);
+ assert.throws(()=>parsePastedMatchReport('a'.repeat(30001)),/extenso/);
+});
+test('captura oficial normaliza a pontuação e espaços do nome do clube',()=>{
+ const parsed=parseMatchReportCapture({...page,club:'A. D. C. R. Pereira'});
+ assert.equal(parsed.suggestedVenue,'casa');
+ const normalized=sanitizeMatchReportEvidence(parsed);
+ assert.equal(normalized.sourceKind,'tm');
+ assert.equal(normalized.sourceUrl,page.url);
+});
+test('um jogo em curso continua a não ser interpretado como relatório final',()=>{
+ assert.throws(()=>parsePastedMatchReport('A.D.C.R.Pereira\\n0 - 0\\n00:00\\nUnião Desportiva de Leiria'),/relatório/i);
 });

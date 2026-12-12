@@ -15,7 +15,7 @@ import {candidateSquadImpact} from './scouting.js';
 import {normalizeOwnMatch,sanitizeOwnMatches,ownMatchSummary,normalizeActualStarters} from './match-review.js';
 import {createMatchPlan,sanitizeMatchPlans,evaluateMatchPlans} from './match-plan.js';
 import {matchPageLineupCandidates} from './tm-match-capture.js';
-import {parseMatchReportCapture,sanitizeMatchReportEvidence} from './tm-match-report.js';
+import {parseMatchReportCapture,parsePastedMatchReport,sanitizeMatchReportEvidence} from './tm-match-report.js';
 const STORAGE='rjp_tm_tactics_v1';
 const TM_CAPTURE_KEY='rjp_tm_tactics_tm_capture_pending';
 const TMBridge=registerPlugin('TMBridge');
@@ -202,7 +202,7 @@ function renderImportedMatchReport(){
  <p class="warning">Confirma os números e a identidade do clube. Os titulares continuam a exigir validação própria. Se o jogo foi em campo neutro, utiliza o registo manual.</p>
  <button type="submit" class="btn primary">Confirmar e guardar resultado</button></form>
  <details><summary>Estatísticas e indícios reconhecidos</summary>
- <p class="tiny">Fonte: ${safe(r.sourceUrl)}. Os eventos e as classificações são elementos textuais não verificados individualmente.</p>
+ <p class="tiny">${r.sourceKind==='manual'?'Origem: texto colado (não verificada)':'Fonte oficial capturada: '+safe(r.sourceUrl)}. Os eventos e as classificações são elementos textuais não verificados individualmente.</p>
  ${Object.entries(r.stats).map(([k,v])=>`<p class="tiny">${safe(statLabels[k]||k)}: casa ${v.home} · fora ${v.away}</p>`).join('')||'<p class="tiny">Sem estatísticas inequívocas.</p>'}
  ${r.events.map(e=>`<p class="tiny">• ${safe(e)}</p>`).join('')}
  ${r.ratings.map(e=>`<p class="tiny">${safe(e.name)} — ${e.rating}/10 (equipa por confirmar)</p>`).join('')}
@@ -213,7 +213,7 @@ function renderSavedReportEvidence(evidence){
  if(!evidence)return '';
  const labels={possession:'Posse (%)',shots:'Remates',shotsOnTarget:'Remates à baliza',setPieces:'Bolas paradas',yellowCards:'Amarelos',redCards:'Vermelhos'};
  return `<details class="match-report-evidence"><summary>Relatório do TM guardado</summary>
-   <p class="tiny">Fonte: ${safe(evidence.sourceUrl)}. Indícios disponíveis no momento da captura.</p>
+   <p class="tiny">${evidence.sourceKind==='manual'?'Origem: texto colado (não verificada)':'Fonte oficial capturada: '+safe(evidence.sourceUrl)}. Indícios disponíveis no momento da captura.</p>
    ${Object.entries(evidence.stats||{}).map(([k,v])=>`<p class="tiny">${safe(labels[k]||k)}: casa ${v.home} · fora ${v.away}</p>`).join('')}
    ${(evidence.events||[]).slice(0,30).map(v=>`<p class="tiny">• ${safe(v)}</p>`).join('')}
    ${(evidence.ratings||[]).slice(0,25).map(v=>`<p class="tiny">${safe(v.name)}: ${v.rating}/10 (equipa por confirmar)</p>`).join('')}
@@ -238,7 +238,12 @@ function renderOwnMatches(formations){
  return `${renderImportedMatchReport()}<section class="panel"><div class="section-head"><div><h1>Resultados reais</h1><p>Histórico da tua equipa e desempenho observado por formação.</p></div><button class="btn" data-tab="analise">← Análise</button></div>
   <div class="match-kpis"><div><small>Jogos na seleção</small><b>${summary.total.games} / ${summary.allTotal.games}</b></div><div><small>V / E / D</small><b>${summary.total.wins} / ${summary.total.draws} / ${summary.total.losses}</b></div><div><small>Pontos/jogo</small><b>${value(summary.total.ppg)}</b></div><div><small>Golos +/−</small><b>${summary.total.gf} / ${summary.total.ga}</b></div></div>
   <p class="tiny">${summary.classification.known} adversários classificados · ${summary.classification.unknown} por classificar. Os resultados são introduzidos manualmente, não recolhidos do Trophy Manager.</p></section>
-  <section class="panel"><div class="section-head"><div><h2>Importar relatório do Trophy Manager</h2><p>Leitura local a partir do navegador integrado da APK, com confirmação obrigatória.</p></div><button class="btn primary" type="button" data-action="openTMReport">⇩ Abrir relatório no TM</button></div><p class="tiny">Abre o jogo concluído → Relatório → toca em «⇩ Jogo» no navegador TM (APK com navegador atualizado). Em APK antigas, utiliza «⇩ Preview» para uma leitura textual de compatibilidade. Não importa automaticamente o resultado.</p></section>
+  <section class="panel"><div class="section-head"><div><h2>Importar relatório do Trophy Manager</h2><p>Na APK, recolhe a página através do navegador integrado e confirma os dados.</p></div><button class="btn primary" type="button" data-action="openTMReport">⇩ Abrir relatório no TM</button></div>
+  <p class="tiny">No TM: jogo concluído → Relatório → «⇩ Jogo» no navegador da APK atualizada, ou «⇩ Preview» em APK mais antigas. Nenhum resultado é guardado sem confirmação.</p>
+  <details><summary>Alternativa: colar o texto do relatório</summary><p class="tiny">Disponível também na WebApp. Copia o texto da página oficial do TM e cola-o aqui. O texto não é enviado para servidores; como foi colado, a sua origem não pode ser verificada automaticamente.</p>
+   <textarea id="matchReportPaste" rows="5" maxlength="30000" placeholder="A.D.C.R.Pereira&#10;3 - 1&#10;União Desportiva de Leiria&#10;Relatório do Jogo&#10;..."></textarea>
+   <button class="btn" type="button" data-action="parsePastedMatchReport">Analisar texto colado</button>
+  </details></section>
   <section class="panel"><h2>Registar jogo terminado</h2><form id="ownMatchForm">
    <div class="form-grid">
     <label>Data do jogo<input type="date" name="date" max="${today}" value="${today}" required /></label>
@@ -644,6 +649,13 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
   const match=db.matchHistory.find(m=>m.id===el.dataset.id);
   if(!match||!db.matchPlans.some(p=>p.id===match.planId)){notify('Associa primeiro um plano pré-jogo ao resultado.',true);return;}
   state.actualElevenMatch=match.id;render();return;
+ }
+ if(action==='parsePastedMatchReport'){
+  try{
+   state.reportDraft=parsePastedMatchReport($('matchReportPaste')?.value||'',db.club);
+   state.tab='resultados';render();notify('Texto analisado. Confirma o resultado e a formação antes de guardar.');
+  }catch(error){notify(error.message,true);}
+  return;
  }
  if(action==='discardMatchReport'){state.reportDraft=null;render();notify('Captura descartada. Nenhum resultado foi guardado.');return;}
  if(action==='openTMReport'){

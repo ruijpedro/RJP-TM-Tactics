@@ -1,3 +1,12 @@
+## V1.10.10 — Importação alternativa WebApp e diagnóstico da assinatura (12/12/2026)
+
+- **Avaliação pós-jogo → Importar relatório → Colar o texto do relatório:** permite analisar texto copiado do TM na WebApp ou na APK, sem acesso à sessão do navegador. O resultado continua a exigir confirmação explícita, incluindo formação, casa/fora e golos. Texto colado fica marcado como **origem não verificada**, mesmo quando tem aparência de relatório oficial.
+- Nome do clube comparado por uma versão normalizada sem pontuação e espaços, para reconhecer variantes visíveis como `A.D.C.R.Pereira` e `A. D. C. R. Pereira` sem escolher o adversário arbitrariamente.
+- Evidências dos jogos e backups identificam se a fonte foi captura direta no domínio oficial ou texto colado manualmente.
+- GitHub Actions passa a calcular o **SHA-256 público do certificado da APK**, a disponibilizar o diagnóstico como artifact e a bloquear compilações quando é configurado um fingerprint de referência incompatível (`RJP_ANDROID_EXPECTED_CERT_SHA256`). Não carrega a chave privada no artifact.
+- Uma chave temporária continua a gerar apenas APK de teste. **Não instalar por cima da aplicação existente sem confirmar que os certificados são iguais.** O histórico, plantel, táticas, chave de armazenamento e Android appId permanecem inalterados.
+- A chave de assinatura original não pode ser recuperada automaticamente a partir do código. Configurar `RJP_ANDROID_DEBUG_KEYSTORE_BASE64` com a chave original e `RJP_ANDROID_EXPECTED_CERT_SHA256` com o certificado da APK já instalada, após confirmação independente.
+
 ## V1.10.9 — Importação do relatório final do jogo TM (12/12/2026)
 
 - O ecrã **Avaliação pós-jogo** dispõe de **Importar relatório do Trophy Manager**. A captura voluntária pode ser feita em **⇩ Jogo** no navegador integrado atualizado (APK 1.10.8 ou posterior) ou por leitura textual **⇩ Preview** nas APK anteriores.

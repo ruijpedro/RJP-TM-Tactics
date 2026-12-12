@@ -5,7 +5,7 @@
  */
 const clip=(v,max)=>String(v??'').trim().slice(0,max);
 const official=url=>/^https:\/\/(?:www\.)?trophymanager\.com(?:\/|$)/i.test(String(url||''));
-const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-PT').trim();
+const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-PT').replace(/[^a-z0-9]/g,'');
 const reportStart=/relat[oó]rio do jogo|match report|game report/i;
 const playerStart=/relat[oó]rio dos jogadores|player report|player ratings/i;
 const isScore=s=>/^\d{1,2}\s*[-–:]\s*\d{1,2}$/u.test(s);
@@ -53,7 +53,7 @@ function extractStat(lines,name){
  return null;
 }
 export function parseMatchReportCapture(page,club=''){
- if(!page||!official(page.url))throw Error('Apenas capturas do domínio oficial do Trophy Manager.');
+ if(!page||!(official(page.url)||(page.captureMethod==='manual'&&!page.url)))throw Error('Apenas capturas do domínio oficial do Trophy Manager ou texto colado manualmente.');
  const text=clip(page.text,30000);
  const lines=text.split(/\r?\n/).map(x=>x.replace(/\s+/gu,' ').trim()).filter(Boolean).slice(0,900);
  const start=lines.findIndex(x=>reportStart.test(x));
@@ -83,18 +83,19 @@ export function parseMatchReportCapture(page,club=''){
   return m&&Number(m[2].replace(',','.'))<=10?{name:clip(m[1],70),rating:Number(m[2].replace(',','.'))}:null;
  }).filter(Boolean).slice(0,40);
  return {
-  sourceUrl:clip(page.url,500),sourceKind:clip(page.kind||'text',30),
+  sourceUrl:clip(page.url,500),sourceKind:page.captureMethod==='manual'?'manual':clip(page.kind||'text',30),
   date,homeTeam:score.homeTeam,awayTeam:score.awayTeam,
   homeGoals:score.homeGoals,awayGoals:score.awayGoals,
   suggestedVenue:venue,stats,events,ratings,
   completeHeader:score.homeGoals!=null&&score.awayGoals!=null,
-  note:'Informação lida da página do relatório; confirma as equipas, a data, o resultado e a formação antes de guardar. Eventos e notas individuais podem estar incompletos.'
+  note:page.captureMethod==='manual'?'Texto colado manualmente: não é possível verificar a origem. Confirma todos os campos antes de guardar.':'Informação lida da página do relatório; confirma as equipas, a data, o resultado e a formação antes de guardar. Eventos e notas individuais podem estar incompletos.'
  };
 }
 export function sanitizeMatchReportEvidence(raw){
  if(!raw||typeof raw!=='object')return null;
  const sourceUrl=clip(raw.sourceUrl,500);
- if(!official(sourceUrl))return null;
+ const sourceKind=raw.sourceKind==='manual'?'manual':'tm';
+ if(sourceKind==='manual'?Boolean(sourceUrl):!official(sourceUrl))return null;
  const stats={};
  for(const [key,value] of Object.entries(raw.stats&&typeof raw.stats==='object'?raw.stats:{}).slice(0,10)){
   if(!['possession','shots','shotsOnTarget','setPieces','yellowCards','redCards'].includes(key))continue;
@@ -106,5 +107,13 @@ export function sanitizeMatchReportEvidence(raw){
   const rating=Number(x?.rating);
   return Number.isFinite(rating)&&rating>=0&&rating<=10?{name:clip(x?.name,70),rating}:null;
  }).filter(x=>x?.name);
- return {sourceUrl,homeTeam:clip(raw.homeTeam,90),awayTeam:clip(raw.awayTeam,90),stats,events,ratings};
+ return {sourceUrl,sourceKind,homeTeam:clip(raw.homeTeam,90),awayTeam:clip(raw.awayTeam,90),stats,events,ratings};
+}
+
+/** Texto colado voluntariamente: origem não verificada, sem acesso à sessão do navegador. */
+export function parsePastedMatchReport(text,club=''){
+ const raw=String(text??'');
+ if(raw.length>30000)throw Error('Texto demasiado extenso (limite 30 000 carateres).');
+ if(!raw.trim())throw Error('Cola o texto do relatório do jogo.');
+ return parseMatchReportCapture({captureMethod:'manual',text:raw},club);
 }
