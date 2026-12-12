@@ -143,7 +143,8 @@ function renderPregamePlan(selected){
  <form id="pregamePlanForm"><div class="form-grid">
  <label>Próximo adversário<input name="opponent" maxlength="95" placeholder="Clube adversário" value="${safe(upcoming?.name||'')}" required /></label>
  <label>Data do jogo<input type="date" name="matchDate" min="${today}" value="${safe(upcoming?.date||today)}" required /></label>
- </div><button class="btn primary" type="submit">Guardar recomendação e onze</button><button type="button" class="btn" data-action="openTMUpcoming">↗ Abrir Preview do próximo jogo no TM</button></form>
+ </div><button class="btn primary" type="submit">Guardar recomendação e onze</button><button type="button" class="btn" data-action="openTMUpcoming">↗ Consultar próximo Preview no TM</button></form>
+ <p class="tiny">O botão abre o início do TM no navegador integrado. Segue Calendário → próximo jogo → Preview → «⇩ Ler antevisão». Depois, confirma o adversário no separador Adversário; a data e o nome confirmados são reutilizados neste plano.</p>
  <p class="tiny">O plano guarda a lista de jogadores e os índices calculados neste momento. Não altera qualquer tática ou jogador no TM.</p></section>`;
 }
 /** Reconstituição manual dos titulares. Nunca supõe que o onze recomendado foi usado. */
@@ -170,7 +171,8 @@ function renderActualElevenModal(){
   <p class="tiny">A ordem não altera a comparação. Seleciona jogadores diferentes. Incluímos os jogadores do plano original mesmo que já não estejam no plantel atual.</p>
   ${imported?`<p class="tip"><b>Captura TM:</b> ${imported.candidates.length} nomes do plantel encontrados na página. ${safe(imported.note)} ${imported.candidates.length?'Nomes: '+imported.candidates.map(p=>safe(p.name)).join(' · '):'Nenhum jogador identificado; regista manualmente.'}</p>`:''}
   <button type="button" class="btn" data-action="fillActualEleven">Preencher com recomendação (confirmar manualmente)</button>
-  <button type="button" class="btn" data-action="importActualElevenTM">⇩ Procurar titulares na página TM</button>
+  <button type="button" class="btn" data-action="importActualElevenTM">⇩ Procurar titulares no TM</button>
+ <p class="tiny">Na APK: abre o jogo já realizado e o relatório com os onzes. No navegador, toca em «⇩ Ler antevisão» para captar o texto da página. A RJP sugere nomes, mas exige sempre confirmação manual. Sem dados legíveis, usa os seletores abaixo.</p>
   <div class="actual-eleven-grid">${slots}</div>
   <p class="warning">Se não tiveres confirmação do onze real no Trophy Manager, não guardes este registo como verificado.</p>
   <div class="row-buttons"><button type="submit" class="btn primary">Guardar onze utilizado</button><button type="button" class="btn" data-action="closeActualEleven">Cancelar</button></div>
@@ -605,6 +607,7 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
   if(!isNative){notify('A captura direta do TM exige a APK. Na WebApp usa o registo manual.',true);return;}
   try{localStorage.setItem(TM_CAPTURE_KEY,JSON.stringify({matchId:match.id,createdAt:Date.now()}));}
   catch{notify('Não foi possível preparar a captura.',true);return;}
+  if(!confirm('No TM, abre o jogo JÁ REALIZADO e o relatório com os titulares. Depois toca em «⇩ Ler antevisão» no navegador. A importação não ficará confirmada sem a tua revisão. Continuar?'))return;
   state.actualElevenMatch=null;state.actualElevenSuggestion=null;
   render();openTM('home');return;
  }
