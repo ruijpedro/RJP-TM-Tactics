@@ -16,6 +16,13 @@ public class TMBridgePlugin extends Plugin {
     static final String PENDING_PREVIEW = "pending_preview";
     static final String PENDING_RIVAL = "pending_rival";
 
+    @PluginMethod public void getCapabilities(PluginCall call) {
+        JSObject ret=new JSObject();
+        ret.put("nativeVersion","1.10.8");
+        ret.put("domMatchCapture",true);
+        call.resolve(ret);
+    }
+
     @PluginMethod public void openBrowser(PluginCall call) {
         try {
             Intent intent = new Intent(getActivity(), TmBrowserActivity.class);
