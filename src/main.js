@@ -14,7 +14,9 @@ import {investmentCandidate,investmentAnalysis,sanitizeInvestmentList} from './i
 import {candidateSquadImpact} from './scouting.js';
 import {normalizeOwnMatch,sanitizeOwnMatches,ownMatchSummary,normalizeActualStarters} from './match-review.js';
 import {createMatchPlan,sanitizeMatchPlans,evaluateMatchPlans} from './match-plan.js';
+import {matchPageLineupCandidates} from './tm-match-capture.js';
 const STORAGE='rjp_tm_tactics_v1';
+const TM_CAPTURE_KEY='rjp_tm_tactics_tm_capture_pending';
 const TMBridge=registerPlugin('TMBridge');
 let db;
 try{db=JSON.parse(localStorage.getItem(STORAGE)||'null');}catch{}
@@ -35,7 +37,7 @@ if(!Array.isArray(db.matchHistory))db.matchHistory=[];
 db.matchHistory=sanitizeOwnMatches(db.matchHistory);
 if(!Array.isArray(db.matchPlans))db.matchPlans=[];
 db.matchPlans=sanitizeMatchPlans(db.matchPlans);
-const state={actualElevenMatch:null,rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
+const state={actualElevenSuggestion:null,actualElevenMatch:null,rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
 const $=id=>document.getElementById(id);
 const isNative=Capacitor.isNativePlatform();
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -134,13 +136,14 @@ function renderSquad(){
 }
 function renderPregamePlan(selected){
  const today=new Date().toISOString().slice(0,10);
+ const upcoming=db.opponent?.name&&db.opponent?.date&&db.opponent.date>=today?db.opponent:null;
  return `<section class="panel"><div class="section-head"><div><h2>Plano pré-jogo</h2><p>Guarda o onze recomendado antes de jogar e compara-o depois com o resultado.</p></div></div>
  <p>Formação selecionada: <b>${safe(selected.name)}</b> · índice previsto ${num(selected.average)}/100 · 11 titulares.
  Este valor é uma estimativa própria, não uma probabilidade de vencer.</p>
  <form id="pregamePlanForm"><div class="form-grid">
- <label>Próximo adversário<input name="opponent" maxlength="95" placeholder="Clube adversário" required /></label>
- <label>Data do jogo<input type="date" name="matchDate" min="${today}" value="${today}" required /></label>
- </div><button class="btn primary" type="submit">Guardar recomendação e onze</button></form>
+ <label>Próximo adversário<input name="opponent" maxlength="95" placeholder="Clube adversário" value="${safe(upcoming?.name||'')}" required /></label>
+ <label>Data do jogo<input type="date" name="matchDate" min="${today}" value="${safe(upcoming?.date||today)}" required /></label>
+ </div><button class="btn primary" type="submit">Guardar recomendação e onze</button><button type="button" class="btn" data-action="openTMUpcoming">↗ Abrir Preview do próximo jogo no TM</button></form>
  <p class="tiny">O plano guarda a lista de jogadores e os índices calculados neste momento. Não altera qualquer tática ou jogador no TM.</p></section>`;
 }
 /** Reconstituição manual dos titulares. Nunca supõe que o onze recomendado foi usado. */
@@ -156,15 +159,18 @@ function renderActualElevenModal(){
  const plan=db.matchPlans.find(x=>x.id===match?.planId);
  if(!match||!plan)return '';
  const candidates=actualElevenCandidates(match,plan);
+ const imported=state.actualElevenSuggestion?.matchId===match.id?state.actualElevenSuggestion:null;
  const slots=Array.from({length:11},(_,i)=>{
-  const actual=match.actualStarters?.[i]?.id||'';
+  const actual=match.actualStarters?.[i]?.id||imported?.suggested?.[i]?.id||'';
   return `<label class="actual-eleven-slot"><span>Titular ${i+1}</span><select name="actualPlayer" required><option value="">Selecionar jogador</option>${candidates.map(p=>`<option value="${safe(p.id)}" ${p.id===actual?'selected':''}>${safe(p.name)}</option>`).join('')}</select></label>`;
  }).join('');
  return `<div class="modal-overlay" data-action="closeActualEleven"><form class="modal actual-eleven-modal" id="actualElevenForm" aria-label="Registar titulares utilizados">
   <div class="section-head"><div><h2>Onze efetivamente utilizado</h2><p>${safe(match.date)} · ${safe(match.opponent)}</p></div><button type="button" class="close" data-action="closeActualEleven" aria-label="Fechar">×</button></div>
   <p>Recomendação guardada: <b>${safe(plan.formation)}</b>. Regista os <b>11 titulares reais</b>, sem suplentes que entraram depois.</p>
   <p class="tiny">A ordem não altera a comparação. Seleciona jogadores diferentes. Incluímos os jogadores do plano original mesmo que já não estejam no plantel atual.</p>
+  ${imported?`<p class="tip"><b>Captura TM:</b> ${imported.candidates.length} nomes do plantel encontrados na página. ${safe(imported.note)} ${imported.candidates.length?'Nomes: '+imported.candidates.map(p=>safe(p.name)).join(' · '):'Nenhum jogador identificado; regista manualmente.'}</p>`:''}
   <button type="button" class="btn" data-action="fillActualEleven">Preencher com recomendação (confirmar manualmente)</button>
+  <button type="button" class="btn" data-action="importActualElevenTM">⇩ Procurar titulares na página TM</button>
   <div class="actual-eleven-grid">${slots}</div>
   <p class="warning">Se não tiveres confirmação do onze real no Trophy Manager, não guardes este registo como verificado.</p>
   <div class="row-buttons"><button type="submit" class="btn primary">Guardar onze utilizado</button><button type="button" class="btn" data-action="closeActualEleven">Cancelar</button></div>
@@ -556,13 +562,27 @@ async function openTM(page='players'){if(!isNative){window.open(page==='market'?
 function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-form],[data-player]');if(!el)return;
  const action=el.dataset.action;
  if(action==='closeActualEleven'){
+  state.actualElevenSuggestion=null;
   if(e.target.closest('.actual-eleven-modal')&&!e.target.classList.contains('close')&&e.target.dataset.action!=='closeActualEleven')return;
   state.actualElevenMatch=null;render();return;
  }
  if(action==='editActualEleven'){
+  state.actualElevenSuggestion=null;
   const match=db.matchHistory.find(m=>m.id===el.dataset.id);
   if(!match||!db.matchPlans.some(p=>p.id===match.planId)){notify('Associa primeiro um plano pré-jogo ao resultado.',true);return;}
   state.actualElevenMatch=match.id;render();return;
+ }
+ if(action==='openTMUpcoming'){
+  state.tab='adversario';render();openTM('home');return;
+ }
+ if(action==='importActualElevenTM'){
+  const match=db.matchHistory.find(m=>m.id===state.actualElevenMatch);
+  if(!match?.planId){notify('Guarda e associa primeiro o plano pré-jogo.',true);return;}
+  if(!isNative){notify('A captura direta do TM exige a APK. Na WebApp usa o registo manual.',true);return;}
+  try{localStorage.setItem(TM_CAPTURE_KEY,JSON.stringify({matchId:match.id,createdAt:Date.now()}));}
+  catch{notify('Não foi possível preparar a captura.',true);return;}
+  state.actualElevenMatch=null;state.actualElevenSuggestion=null;
+  render();openTM('home');return;
  }
  if(action==='fillActualEleven'){
   const match=db.matchHistory.find(m=>m.id===state.actualElevenMatch);
@@ -732,7 +752,7 @@ function onSubmit(e){
     return {id:player.id,name:player.name};
    }));
    db.matchHistory=sanitizeOwnMatches(db.matchHistory.map(m=>m.id===match.id?{...m,actualStarters:starters}:m));
-   state.actualElevenMatch=null;persist();render();notify('Onze utilizado guardado. Comparação com o plano atualizada.');
+   state.actualElevenMatch=null;state.actualElevenSuggestion=null;persist();render();notify('Onze utilizado guardado. Comparação com o plano atualizada.');
   }catch(error){notify(error.message,true);}
   return;
  }
