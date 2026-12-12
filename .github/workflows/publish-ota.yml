@@ -1,11 +1,6 @@
 name: Publicar OTA 1.10.11
 on:
   workflow_dispatch:
-  # Publicação única da 1.10.11 após integração do PR com testes aprovados.
-  push:
-    branches: [main]
-    paths:
-      - 'package.json'
 permissions:
   contents: write
 concurrency:
