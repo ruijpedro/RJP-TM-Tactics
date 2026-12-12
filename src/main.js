@@ -169,12 +169,12 @@ function renderActualElevenModal(){
   <div class="section-head"><div><h2>Onze efetivamente utilizado</h2><p>${safe(match.date)} · ${safe(match.opponent)}</p></div><button type="button" class="close" data-action="closeActualEleven" aria-label="Fechar">×</button></div>
   <p>Recomendação guardada: <b>${safe(plan.formation)}</b>. Regista os <b>11 titulares reais</b>, sem suplentes que entraram depois.</p>
   <p class="tiny">A ordem não altera a comparação. Seleciona jogadores diferentes. Incluímos os jogadores do plano original mesmo que já não estejam no plantel atual.</p>
-  ${imported?`<p class="tip"><b>Captura TM:</b> ${imported.candidates.length} nomes do plantel encontrados na página. ${safe(imported.note)} ${imported.candidates.length?'Nomes: '+imported.candidates.map(p=>safe(p.name)).join(' · '):'Nenhum jogador identificado; regista manualmente.'}</p>`:''}
+  ${imported?`<p class="tip"><b>Captura TM (${imported.source==='dom'?'IDs dos jogadores':'texto'}):</b> ${imported.candidates.length} nomes do plantel encontrados na página. ${safe(imported.note)} ${imported.candidates.length?'Nomes: '+imported.candidates.map(p=>safe(p.name)).join(' · '):'Nenhum jogador identificado; regista manualmente.'}</p>`:''}
   <button type="button" class="btn" data-action="fillActualEleven">Preencher com recomendação (confirmar manualmente)</button>
-  <button type="button" class="btn" data-action="importActualElevenTM">⇩ Procurar titulares no TM</button>
- <p class="tiny">Na APK: abre o jogo já realizado e o relatório com os onzes. No navegador, toca em «⇩ Ler antevisão» para captar o texto da página. A RJP sugere nomes, mas exige sempre confirmação manual. Sem dados legíveis, usa os seletores abaixo.</p>
+  <button type="button" class="btn" data-action="importActualElevenTM">⇩ Importar relatório do jogo TM</button>
+ <p class="tiny">Na APK: abre o jogo já realizado e o relatório com os onzes. Na nova APK, toca em «⇩ Jogo» para captar IDs dos jogadores. Numa APK antiga, «⇩ Ler antevisão» apenas recolhe texto. A RJP exige confirmação manual. Sem dados legíveis, usa os seletores abaixo.</p>
   <div class="actual-eleven-grid">${slots}</div>
-  <p class="warning">Se não tiveres confirmação do onze real no Trophy Manager, não guardes este registo como verificado.</p>
+  <p class="warning">Confirma a equipa e todos os titulares, mesmo que 11 nomes venham pré-selecionados. A leitura DOM exige uma APK nova: uma OTA não atualiza o navegador Android.</p>
   <div class="row-buttons"><button type="submit" class="btn primary">Guardar onze utilizado</button><button type="button" class="btn" data-action="closeActualEleven">Cancelar</button></div>
  </form></div>`;
 }
@@ -569,6 +569,8 @@ async function consumeNativeImport(){if(!isNative)return;
   if(payload.kind==='marketPlayer'){
    state.marketDraft=parseMarketProfile(payload);state.investmentEdit='new';state.tab='investir';render();
    notify('Perfil recebido. Confirma posição, atributos e preços antes de guardar.');
+  }else if(payload.kind==='matchDom'&&!pending?.matchId){
+   state.tab='resultados';render();notify('Captura de jogo recebida sem resultado associado. Abre primeiro um jogo guardado e escolhe Importar relatório.',true);
   }else if(pending?.matchId){
    const match=db.matchHistory.find(m=>m.id===pending.matchId);
    if(!match||!db.matchPlans.some(p=>p.id===match.planId))throw Error('O jogo ou plano já não está disponível.');
@@ -576,7 +578,7 @@ async function consumeNativeImport(){if(!isNative)return;
    state.actualElevenMatch=match.id;
    state.actualElevenSuggestion={...evidence,matchId:match.id};
    state.tab='resultados';render();
-   notify(evidence.suggested.length===11?'Onze candidato importado. Confirma individualmente os 11 titulares antes de guardar.':'Página analisada; confirma o onze real ou preenche manualmente.');
+   notify(evidence.suggested.length===11?'11 candidatos identificados. Confirma cada titular e exclui suplentes antes de guardar.':'Página analisada ('+(evidence.source==='dom'?'IDs DOM':'texto')+'). Confirma o onze real manualmente.');
   }else{
    db.preview=parsePreviewCapture(payload,db.club);state.tab='adversario';persist();render();
    notify('Preview importado. Confirma o adversário antes de prosseguir.');
@@ -608,7 +610,7 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
   if(!isNative){notify('A captura direta do TM exige a APK. Na WebApp usa o registo manual.',true);return;}
   try{localStorage.setItem(TM_CAPTURE_KEY,JSON.stringify({matchId:match.id,createdAt:Date.now()}));}
   catch{notify('Não foi possível preparar a captura.',true);return;}
-  if(!confirm('No TM, abre o jogo JÁ REALIZADO e o relatório com os titulares. Depois toca em «⇩ Ler antevisão» no navegador. A importação não ficará confirmada sem a tua revisão. Continuar?'))return;
+  if(!confirm('No TM, abre o jogo já realizado. Na nova APK toca em «⇩ Jogo». Na versão antiga, usa «⇩ Ler antevisão» (apenas texto). Confirma os onze na RJP antes de guardar. Continuar?'))return;
   state.actualElevenMatch=null;state.actualElevenSuggestion=null;
   render();openTM('home');return;
  }
