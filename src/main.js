@@ -555,7 +555,31 @@ function acceptImport(players,club='',clubCountry=''){const previous=new Map(db.
 async function consumeNativeImport(){if(!isNative)return;
  try{const r=await TMBridge.consumeImport();if(r?.json){const payload=JSON.parse(r.json);acceptImport(normalizeRoster(payload.players||payload),payload.club||'',payload.clubCountry||'');}}catch(e){notify('Não foi possível importar: '+e.message,true);}
  try{const result=await TMBridge.consumeRival();if(result?.json){const data=JSON.parse(result.json);const players=normalizeRoster(data.players);state.rivalCandidate={players,url:data.url||''};state.tab='adversario';render();notify('Jogadores encontrados. Confirma o clube antes de guardar.');}}catch(e){notify('Falha na leitura do plantel rival: '+e.message,true);}
- try{const result=await TMBridge.consumePreview();if(result?.json){const payload=JSON.parse(result.json);if(payload.kind==='marketPlayer'){state.marketDraft=parseMarketProfile(payload);state.investmentEdit='new';state.tab='investir';render();notify('Perfil recebido. Confirma posição, atributos e preços antes de guardar.');}else{db.preview=parsePreviewCapture(payload,db.club);state.tab='adversario';persist();render();notify('Preview importado. Confirma o adversário antes de prosseguir.');}}}catch(e){notify('Falha na leitura do preview: '+e.message,true);}
+ try{const result=await TMBridge.consumePreview();if(result?.json){
+  const payload=JSON.parse(result.json);
+  let pending=null;
+  try{
+   const stored=JSON.parse(localStorage.getItem(TM_CAPTURE_KEY)||'null');
+   if(stored&&Number.isFinite(stored.createdAt)&&Date.now()-stored.createdAt<20*60*1000)
+    pending=stored;
+  }catch{}
+  localStorage.removeItem(TM_CAPTURE_KEY);
+  if(payload.kind==='marketPlayer'){
+   state.marketDraft=parseMarketProfile(payload);state.investmentEdit='new';state.tab='investir';render();
+   notify('Perfil recebido. Confirma posição, atributos e preços antes de guardar.');
+  }else if(pending?.matchId){
+   const match=db.matchHistory.find(m=>m.id===pending.matchId);
+   if(!match||!db.matchPlans.some(p=>p.id===match.planId))throw Error('O jogo ou plano já não está disponível.');
+   const evidence=matchPageLineupCandidates(payload,db.players);
+   state.actualElevenMatch=match.id;
+   state.actualElevenSuggestion={...evidence,matchId:match.id};
+   state.tab='resultados';render();
+   notify(evidence.suggested.length===11?'Onze candidato importado. Confirma individualmente os 11 titulares antes de guardar.':'Página analisada; confirma o onze real ou preenche manualmente.');
+  }else{
+   db.preview=parsePreviewCapture(payload,db.club);state.tab='adversario';persist();render();
+   notify('Preview importado. Confirma o adversário antes de prosseguir.');
+  }
+ }}catch(e){notify('Falha na leitura da página TM: '+e.message,true);}
 }
 async function openTM(page='players'){if(!isNative){window.open(page==='market'?'https://trophymanager.com/transfer/':page==='home'?'https://trophymanager.com/home/':'https://trophymanager.com/players/','_blank','noopener,noreferrer');return;}
  try{await TMBridge.openBrowser({page});}catch(e){notify('Navegador não disponível nesta compilação. '+e.message,true);}}
