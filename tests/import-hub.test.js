@@ -28,5 +28,5 @@ test('notas TM só são associadas por confirmação de identidade do jogador',(
 test('não muda a aplicação instalada nem as chaves de armazenamento em nova versão',()=>{
  assert.match(source,/localStorage\.setItem\(STORAGE,JSON\.stringify\(db\)\)/);
  assert.match(source,/renderPlayerFormEvolution/);
- assert.match(source,/rotationAlerts\(db\.matchHistory,db\.players\)/);
+ assert.match(source,/formWatchlist\(db\.matchHistory,db\.players\)/);
 });
