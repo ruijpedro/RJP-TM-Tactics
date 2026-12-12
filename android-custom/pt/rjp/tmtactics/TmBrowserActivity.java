@@ -199,7 +199,7 @@ public class TmBrowserActivity extends Activity {
                   try{
                     var ref=new URL(href,location.href);
                     var parts=ref.pathname.split('/').filter(Boolean);
-                    id=(ref.hostname===location.hostname&&parts[0]==='players')?parts[1]:'';
+                    id=(ref.protocol==='https:'&&['trophymanager.com','www.trophymanager.com'].includes(ref.hostname)&&parts[0]==='players')?parts[1]:'';
                   }catch(_){id='';}
                 }
                 if(!/^[0-9]{1,20}$/.test(id))continue;
