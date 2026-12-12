@@ -13,7 +13,7 @@ export function normalizePlayerMatchRating(input){
  const ratingValue=Number(String(input.rating).replace(',','.'));
  if(!Number.isFinite(ratingValue)||ratingValue<0||ratingValue>10||Math.round(ratingValue*10)!==ratingValue*10)
   throw Error('A nota do jogo tem de ser entre 0 e 10, com uma casa decimal.');
- const origin=['manual','tm-confirmado'].includes(input.origin)?input.origin:'manual';
+ const origin=['manual','tm-confirmado','texto-confirmado'].includes(input.origin)?input.origin:'manual';
  return {playerId,playerName,rating:ratingValue,origin};
 }
 export function sanitizePlayerMatchRatings(input,{limit=30}={}){
