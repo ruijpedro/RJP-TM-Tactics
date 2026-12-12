@@ -151,7 +151,8 @@ public class TmBrowserActivity extends Activity {
         String js="(function(){try{"+
           "var t=document.body?document.body.innerText:'';"+
           "var s=(typeof SESSION!=='undefined'?SESSION:window.SESSION)||{};"+
-          "return JSON.stringify({title:document.title,url:location.href,text:t.slice(0,25000),club:s.clubname||''});"+
+          "var links=Array.from(document.querySelectorAll('a[href]')).filter(function(a){try{var u=new URL(a.href);return u.origin===location.origin&&/^\\/players\\/\\d+(?:\\/|$)/.test(u.pathname)}catch(e){return false}}).slice(0,400).map(function(a){var row=a.closest('tr,li');return {id:new URL(a.href).pathname.split('/')[2],name:(a.innerText||a.title||'').trim().slice(0,100),row:row?(row.innerText||'').trim().slice(0,250):'',visible:!!a.getClientRects().length}}).filter(function(a){return a.visible});"+
+          "return JSON.stringify({title:document.title,url:location.href,text:t.slice(0,25000),club:s.clubname||'',playerLinks:links});"+
           "}catch(e){return JSON.stringify({error:String(e.message||e)});}})()";
         web.evaluateJavascript(js,value->{
             try{
