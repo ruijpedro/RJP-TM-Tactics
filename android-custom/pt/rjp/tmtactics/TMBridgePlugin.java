@@ -18,8 +18,9 @@ public class TMBridgePlugin extends Plugin {
 
     @PluginMethod public void getCapabilities(PluginCall call) {
         JSObject ret=new JSObject();
-        ret.put("nativeVersion","1.10.8");
+        ret.put("nativeVersion","1.10.13");
         ret.put("domMatchCapture",true);
+        ret.put("focusedImport",true);
         call.resolve(ret);
     }
 

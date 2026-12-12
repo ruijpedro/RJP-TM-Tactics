@@ -15,6 +15,7 @@ import {candidateSquadImpact} from './scouting.js';
 import {normalizeOwnMatch,sanitizeOwnMatches,ownMatchSummary,normalizeActualStarters} from './match-review.js';
 import {createMatchPlan,sanitizeMatchPlans,evaluateMatchPlans} from './match-plan.js';
 import {matchPageLineupCandidates} from './tm-match-capture.js';
+import {routeTMCapture} from './tm-capture-route.js';
 import {parseMatchReportCapture,parsePastedMatchReport,sanitizeMatchReportEvidence} from './tm-match-report.js';
 import {normalizePlayerMatchRating,sanitizePlayerMatchRatings,rotationAlerts,recommendRotation,playerFormHistory,formWatchlist} from './player-form.js';
 const STORAGE='rjp_tm_tactics_v1';
@@ -39,7 +40,7 @@ if(!Array.isArray(db.matchHistory))db.matchHistory=[];
 db.matchHistory=sanitizeOwnMatches(db.matchHistory);
 if(!Array.isArray(db.matchPlans))db.matchPlans=[];
 db.matchPlans=sanitizeMatchPlans(db.matchPlans);
-const state={importStage:'preview',formPlayerId:'',ratingEvidenceMatchId:'',reportDraft:null,nativeDomMatchCapable:false,actualElevenSuggestion:null,actualElevenMatch:null,rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
+const state={importStage:'preview',formPlayerId:'',ratingEvidenceMatchId:'',reportDraft:null,nativeDomMatchCapable:false,nativeFocusedImport:false,actualElevenSuggestion:null,actualElevenMatch:null,rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
 const $=id=>document.getElementById(id);
 const isNative=Capacitor.isNativePlatform();
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -406,7 +407,7 @@ function renderImportHub(){
   <div class="import-stage-tabs" role="group" aria-label="Tipo de importação">
    ${item('preview','📅','Pré-jogo','Preview')}${item('post','⚽','Pós-jogo','Relatório')}${item('plantel','♟','Plantel','Jogadores')}
   </div>
-  <p class="tiny">Recolha direta apenas no navegador integrado da APK. Na WebApp podes colar os textos do TM. A app não altera táticas, jogadores ou resultados no Trophy Manager.</p>
+  <p class="tiny">${isNative?(state.nativeFocusedImport?'Navegador preparado para importar o tipo de jogo selecionado.':'APK anterior: após abrir a página no TM, utiliza o botão «⇩ Preview» ou «⇩ Jogo».'):'Na WebApp não é possível ler a sessão privada do TM: utiliza os campos de texto colado.'} Os dados só são guardados depois de confirmares.</p>
  </section>
  <div id="import-stage-content">
  ${stage==='preview'
@@ -419,8 +420,8 @@ function renderImportHub(){
 function renderPostgameImport(){
  return `${renderImportedMatchReport()}<section class="panel">
   <div class="section-head"><div><h2>Importar relatório do Trophy Manager</h2><p>Jogo concluído, resultado e estatísticas.</p></div></div>
-  <button class="btn primary full" type="button" data-action="openTMReport">⇩ Abrir relatório no TM</button>
-  <p class="tiny">Na APK: abre o jogo concluído → Relatório → toca em «⇩ Jogo» (APK com navegador atualizado) ou «⇩ Preview» (APK antiga). Regressa à RJP para rever os campos.</p>
+  <button class="btn primary full" type="button" data-action="importTMPost">⇩ Importar Pós-jogo do TM</button>
+  <p class="tiny">Na APK: abre o jogo concluído → Relatório final → toca em «⇩ Importar Pós-jogo» no navegador atualizado ou «⇩ Jogo» / «⇩ Preview» na APK anterior. A RJP recebe o resultado e apresenta-o para confirmação. Uma partida em direto não é aceite como relatório final.</p>
   <details><summary>Alternativa: colar o texto do relatório</summary><p class="tiny">Disponível também na WebApp. Copia o texto da página oficial do TM e cola-o aqui. A origem do texto colado não pode ser verificada automaticamente.</p>
   <textarea id="matchReportPaste" rows="6" maxlength="30000" placeholder="A.D.C.R.Pereira&#10;3 - 1&#10;União Desportiva de Leiria&#10;Relatório do Jogo&#10;..."></textarea>
   <button type="button" class="btn" data-action="parsePastedMatchReport">Analisar relatório colado</button></details>
@@ -562,8 +563,8 @@ function optionsHtml(values,current){return values.map(v=>`<option value="${safe
 function renderPreviewPanel(){
  const p=db.preview;
  return `<section class="panel"><h2>📅 Calendário / Preview do próximo jogo</h2>
- <p>Abre o calendário do TM no navegador integrado, entra na antevisão do próximo jogo e toca em <b>⇩ Ler antevisão</b>. Não é necessário copiar dados manualmente quando a página permite a leitura.</p>
- <button class="btn primary full" data-action="openTMCalendar">↗ Abrir TM para consultar Calendário e Preview</button>
+ <p>Abre o próximo jogo no navegador integrado. Quando estiveres na página <b>Preview</b>, toca em «⇩ Importar Pré-jogo» (ou «⇩ Preview» numa APK antiga). A leitura regressa à RJP para confirmares o adversário.</p>
+ <button class="btn primary full" data-action="importTMPreview">⇩ Importar Pré-jogo do TM</button>
  <p class="tiny">${isNative?'A captura exige um toque teu no navegador integrado. O texto é analisado localmente; confirma sempre o adversário antes de gravar.':'Na WebApp, não podemos ler o Edge. Abre o preview no Edge, copia o texto e cola-o abaixo.'}</p>
  <label class="form-label" for="previewPaste">Importação alternativa: colar o texto da antevisão ou do calendário</label>
  <textarea id="previewPaste" rows="3" placeholder="Cola o texto visível do Preview do Trophy Manager..."></textarea>
@@ -714,10 +715,11 @@ async function consumeNativeImport(){if(!isNative)return;
     pending=stored;
   }catch{}
   localStorage.removeItem(TM_CAPTURE_KEY);
-  if(payload.kind==='marketPlayer'){
+  const route=routeTMCapture(payload,pending||{});
+  if(route==='market'){
    state.marketDraft=parseMarketProfile(payload);state.investmentEdit='new';state.tab='investir';render();
    notify('Perfil recebido. Confirma posição, atributos e preços antes de guardar.');
-  }else if(pending?.matchId){
+  }else if(route==='lineup'){
    const match=db.matchHistory.find(m=>m.id===pending.matchId);
    if(!match||!db.matchPlans.some(p=>p.id===match.planId))throw Error('O jogo ou plano já não está disponível.');
    const evidence=matchPageLineupCandidates(payload,db.players);
@@ -725,17 +727,34 @@ async function consumeNativeImport(){if(!isNative)return;
    state.actualElevenSuggestion={...evidence,matchId:match.id};
    state.tab='resultados';render();
    notify(evidence.suggested.length===11?'11 candidatos identificados. Confirma cada titular e exclui suplentes antes de guardar.':'Página analisada ('+(evidence.source==='dom'?'IDs DOM':'texto')+'). Confirma o onze real manualmente.');
-  }else if(payload.kind==='matchDom'||/relat[oó]rio do jogo/i.test(String(payload.text||''))&&/relat[oó]rio dos jogadores/i.test(String(payload.text||''))){
+  }else if(route==='post'){
    state.reportDraft=parseMatchReportCapture(payload,db.club);
    state.tab='importar';state.importStage='post';render();
-   notify('Relatório recolhido. Confirma equipas, data, resultado e formação antes de guardar.');
-  }else{
-   db.preview=parsePreviewCapture(payload,db.club);state.tab='importar';state.importStage='preview';persist();render();
-   notify('Preview importado. Confirma o adversário antes de prosseguir.');
+   notify('Relatório final recebido do TM. Confirma adversário, data, resultado e formação para guardar.');
+  }else if(route==='preview'){
+   const parsed=parsePreviewCapture(payload,db.club);
+   if(!parsed.opponent)throw Error('A página foi lida, mas o próximo adversário não foi identificado de forma fiável. Abre o Preview específico do jogo, não apenas o calendário.');
+   db.preview=parsed;state.tab='importar';state.importStage='preview';persist();render();
+   notify('Pré-jogo importado do TM. Confirma o adversário e a data para guardar.');
   }
  }}catch(e){notify('Falha na leitura da página TM: '+e.message,true);}
 }
-async function openTM(page='players'){if(!isNative){window.open(page==='market'?'https://trophymanager.com/transfer/':page==='home'?'https://trophymanager.com/home/':'https://trophymanager.com/players/','_blank','noopener,noreferrer');return;}
+/** Uma importação pedida pelo utilizador, com tipo registado antes de abrir o TM.
+ * Nas APK antigas, «home» conserva os botões ⇩ Preview/⇩ Jogo existentes.
+ */
+function beginTMMatchImport(type){
+ if(!isNative){
+  notify('A importação automática exige o navegador integrado da APK. Na WebApp podes colar os dados da página TM.',true);
+  return;
+ }
+ if(!['preview','post'].includes(type))return;
+ try{localStorage.setItem(TM_CAPTURE_KEY,JSON.stringify({type,createdAt:Date.now()}));}
+ catch{notify('Não foi possível iniciar a captura TM.',true);return;}
+ state.tab='importar';state.importStage=type==='preview'?'preview':'post';render();
+ notify(type==='preview'?'Abre o Preview no TM e toca em ⇩ Importar Pré-jogo (ou ⇩ Preview na APK antiga).':'Abre o relatório final no TM e toca em ⇩ Importar Pós-jogo (ou ⇩ Jogo / ⇩ Preview na APK antiga).');
+ openTM(state.nativeFocusedImport?(type==='preview'?'preview':'report'):'home');
+}
+async function openTM(page='players'){if(!isNative){window.open(page==='market'?'https://trophymanager.com/transfer/':['home','preview','report'].includes(page)?'https://trophymanager.com/home/':'https://trophymanager.com/players/','_blank','noopener,noreferrer');return;}
  try{await TMBridge.openBrowser({page});}catch(e){notify('Navegador não disponível nesta compilação. '+e.message,true);}}
 function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-form],[data-player]');if(!el)return;
  const action=el.dataset.action;
@@ -781,14 +800,11 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
   return;
  }
  if(action==='discardMatchReport'){state.reportDraft=null;render();notify('Captura descartada. Nenhum resultado foi guardado.');return;}
- if(action==='openTMReport'){
-  if(!isNative){notify('Importação direta disponível na APK. Na WebApp regista o jogo manualmente.',true);return;}
-  if(!confirm('No navegador TM, abre a partida concluída → Relatório do Jogo. Toca em «⇩ Jogo» (APK nova) ou «⇩ Preview» (APK antiga). A app pedirá confirmação dos dados. Continuar?'))return;
-  localStorage.removeItem(TM_CAPTURE_KEY);openTM('home');return;
+ if(action==='importTMPreview'||action==='openTMCalendar'||action==='openTMUpcoming'){
+  beginTMMatchImport('preview');return;
  }
- if(action==='openTMUpcoming'){
-  localStorage.removeItem(TM_CAPTURE_KEY);
-  state.tab='importar';state.importStage='preview';render();openTM('home');return;
+ if(action==='importTMPost'||action==='openTMReport'){
+  beginTMMatchImport('post');return;
  }
  if(action==='importActualElevenTM'){
   const match=db.matchHistory.find(m=>m.id===state.actualElevenMatch);
@@ -897,7 +913,6 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
  }
  if(action==='openTMMarket'){localStorage.removeItem(TM_CAPTURE_KEY);openTM('market');return;}
  if(action==='openTM'){localStorage.removeItem(TM_CAPTURE_KEY);openTM();return;}
- if(action==='openTMCalendar'){localStorage.removeItem(TM_CAPTURE_KEY);state.tab='importar';state.importStage='preview';render();openTM('home');return;}
  if(action==='openTMRival'){localStorage.removeItem(TM_CAPTURE_KEY);openTM('home');return;}
  if(action==='cancelRival'){state.rivalCandidate=null;render();return;}
  if(action==='acceptRival'){
@@ -1128,7 +1143,9 @@ if(!isNative&&'serviceWorker' in navigator){window.addEventListener('load',()=>n
 render();
 if(isNative){
  TMBridge.getCapabilities().then(info=>{
-  if(info?.domMatchCapture){state.nativeDomMatchCapable=true;render();}
+  if(info?.domMatchCapture)state.nativeDomMatchCapable=true;
+  if(info?.focusedImport)state.nativeFocusedImport=true;
+  render();
  }).catch(()=>{ /* APK mais antiga: mantém importação textual como alternativa. */ });
 }
 

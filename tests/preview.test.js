@@ -18,3 +18,16 @@ test('permite texto manual sem URL mas exige conteúdo',()=>{
  assert.equal(parsePreviewCapture({text:'Próximo adversário: Clube A\nDetalhes do próximo jogo'}).opponent,'Clube A');
  assert.throws(()=>parsePreviewCapture({text:''}),/não contém texto/);
 });
+
+test('reconhece grafias diferentes do clube ao importar realmente o Preview',()=>{
+ const r=parsePreviewCapture({title:'Preview do próximo jogo',url:'https://trophymanager.com/matches/100',
+  club:'A. D. C. R. Pereira',text:'Next match\n2026-12-13\nA.D.C.R.Pereira vs. União Desportiva de Leiria'});
+ assert.equal(r.opponent,'União Desportiva de Leiria');
+ assert.equal(r.venue,'casa');
+ assert.equal(r.date,'2026-12-13');
+});
+test('data impossível não pode ser persistida como data do próximo jogo',()=>{
+ const r=parsePreviewCapture({title:'Preview',club:'Meu Clube',text:'Next match\n2026-02-31\nMeu Clube vs Rival'});
+ assert.equal(r.opponent,'Rival');
+ assert.equal(r.date,'');
+});

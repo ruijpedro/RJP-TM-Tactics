@@ -1,7 +1,8 @@
 /** Captura local de texto da página TM, sem contacto de rede nem execução de ações no jogo.
  * A identificação do adversário é PROVISÓRIA e exige confirmação humana. */
 const clampText=(v,n)=>String(v??'').replace(/\r/g,'').replace(/\u0000/g,'').slice(0,n);
-const same=(a,b)=>String(a||'').trim().toLocaleLowerCase('pt-PT')===String(b||'').trim().toLocaleLowerCase('pt-PT');
+const key=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-PT').replace(/[^a-z0-9]/g,'');
+const same=(a,b)=>Boolean(key(a))&&key(a)===key(b);
 const tidy=s=>String(s||'').replace(/^[\s:–-]+|[\s:–-]+$/g,'').replace(/\s+/g,' ').slice(0,110);
 export function parsePreviewCapture(source,club=''){
  if(!source||typeof source!=='object')throw new Error('A página importada é inválida.');
@@ -32,7 +33,7 @@ export function parsePreviewCapture(source,club=''){
  const dateEu=candidates.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2})\b/);
  if(dateIso)date=`${dateIso[1]}-${dateIso[2]}-${dateIso[3]}`;
  else if(dateEu)date=`${dateEu[3]}-${dateEu[2].padStart(2,'0')}-${dateEu[1].padStart(2,'0')}`;
- if(date && !Number.isFinite(Date.parse(date+'T12:00:00Z')))date='';
+ if(date){const d=new Date(date+'T12:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==date)date='';}
  let venue='';
  if(opponent&&yours){
   const m=lines.slice(0,90).map(s=>s.match(/^(.{2,70}?)\s+(?:vs\.?|versus|×|\bX\b)\s+(.{2,70}?)(?:\s*[|—–].*)?$/i)).find(m=>m&&(same(tidy(m[1]),yours)||same(tidy(m[2]),yours)));
