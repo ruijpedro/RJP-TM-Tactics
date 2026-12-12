@@ -99,3 +99,9 @@
 .actual-eleven-slot select{min-width:0;font-size:13px;width:100%}
 .actual-eleven-report p{background:rgba(255,255,255,.025);border-left:3px solid var(--accent);padding:8px 10px}
 @media(max-width:540px){.actual-eleven-grid{grid-template-columns:1fr}}
+
+/* V1.10.9 — confirmar relatório TM antes de guardar resultados. */
+.match-import-review{border-left:3px solid var(--accent)}
+.match-import-review details,.match-report-evidence{border:1px solid var(--border);border-radius:11px;padding:10px 12px;margin:12px 0}
+.match-import-review details summary,.match-report-evidence summary{cursor:pointer;font-weight:600}
+.match-import-review details .tiny,.match-report-evidence .tiny{overflow-wrap:anywhere}
