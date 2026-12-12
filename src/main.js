@@ -407,7 +407,7 @@ function renderImportHub(){
   <div class="import-stage-tabs" role="group" aria-label="Tipo de importação">
    ${item('preview','📅','Pré-jogo','Preview')}${item('post','⚽','Pós-jogo','Relatório')}${item('plantel','♟','Plantel','Jogadores')}
   </div>
-  <p class="tiny">Recolha direta apenas no navegador integrado da APK. Na WebApp podes colar os textos do TM. A app não altera táticas, jogadores ou resultados no Trophy Manager.</p>
+  <p class="tiny">${isNative?(state.nativeFocusedImport?'Navegador preparado para importar o tipo de jogo selecionado.':'APK anterior: após abrir a página no TM, utiliza o botão «⇩ Preview» ou «⇩ Jogo».'):'Na WebApp não é possível ler a sessão privada do TM: utiliza os campos de texto colado.'} Os dados só são guardados depois de confirmares.</p>
  </section>
  <div id="import-stage-content">
  ${stage==='preview'
@@ -420,8 +420,8 @@ function renderImportHub(){
 function renderPostgameImport(){
  return `${renderImportedMatchReport()}<section class="panel">
   <div class="section-head"><div><h2>Importar relatório do Trophy Manager</h2><p>Jogo concluído, resultado e estatísticas.</p></div></div>
-  <button class="btn primary full" type="button" data-action="openTMReport">⇩ Abrir relatório no TM</button>
-  <p class="tiny">Na APK: abre o jogo concluído → Relatório → toca em «⇩ Jogo» (APK com navegador atualizado) ou «⇩ Preview» (APK antiga). Regressa à RJP para rever os campos.</p>
+  <button class="btn primary full" type="button" data-action="importTMPost">⇩ Importar Pós-jogo do TM</button>
+  <p class="tiny">Na APK: abre o jogo concluído → Relatório final → toca em «⇩ Importar Pós-jogo» no navegador atualizado ou «⇩ Jogo» / «⇩ Preview» na APK anterior. A RJP recebe o resultado e apresenta-o para confirmação. Uma partida em direto não é aceite como relatório final.</p>
   <details><summary>Alternativa: colar o texto do relatório</summary><p class="tiny">Disponível também na WebApp. Copia o texto da página oficial do TM e cola-o aqui. A origem do texto colado não pode ser verificada automaticamente.</p>
   <textarea id="matchReportPaste" rows="6" maxlength="30000" placeholder="A.D.C.R.Pereira&#10;3 - 1&#10;União Desportiva de Leiria&#10;Relatório do Jogo&#10;..."></textarea>
   <button type="button" class="btn" data-action="parsePastedMatchReport">Analisar relatório colado</button></details>
@@ -563,8 +563,8 @@ function optionsHtml(values,current){return values.map(v=>`<option value="${safe
 function renderPreviewPanel(){
  const p=db.preview;
  return `<section class="panel"><h2>📅 Calendário / Preview do próximo jogo</h2>
- <p>Abre o calendário do TM no navegador integrado, entra na antevisão do próximo jogo e toca em <b>⇩ Ler antevisão</b>. Não é necessário copiar dados manualmente quando a página permite a leitura.</p>
- <button class="btn primary full" data-action="openTMCalendar">↗ Abrir TM para consultar Calendário e Preview</button>
+ <p>Abre o próximo jogo no navegador integrado. Quando estiveres na página <b>Preview</b>, toca em «⇩ Importar Pré-jogo» (ou «⇩ Preview» numa APK antiga). A leitura regressa à RJP para confirmares o adversário.</p>
+ <button class="btn primary full" data-action="importTMPreview">⇩ Importar Pré-jogo do TM</button>
  <p class="tiny">${isNative?'A captura exige um toque teu no navegador integrado. O texto é analisado localmente; confirma sempre o adversário antes de gravar.':'Na WebApp, não podemos ler o Edge. Abre o preview no Edge, copia o texto e cola-o abaixo.'}</p>
  <label class="form-label" for="previewPaste">Importação alternativa: colar o texto da antevisão ou do calendário</label>
  <textarea id="previewPaste" rows="3" placeholder="Cola o texto visível do Preview do Trophy Manager..."></textarea>
