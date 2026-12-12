@@ -30,7 +30,7 @@ export function normalizeOwnMatch(raw,{today=new Date().toISOString().slice(0,10
  const gf=numericScore(raw.gf??raw.goalsFor,'os golos marcados');
  const ga=numericScore(raw.ga??raw.goalsAgainst,'os golos sofridos');
  const id=maxText(raw.id,95)||'tm-match-'+date+'-'+maxText(opponent,35).toLowerCase().replace(/\s+/g,'-');
- return {id,date,opponent,formation,venue,opponentLevel,gf,ga,notes:maxText(raw.notes,300)};
+ return {id,date,opponent,formation,venue,opponentLevel,gf,ga,notes:maxText(raw.notes,300),planId:maxText(raw.planId,95)};
 }
 export function sanitizeOwnMatches(input,{today=new Date().toISOString().slice(0,10),limit=100}={}){
  if(!Array.isArray(input))return [];
