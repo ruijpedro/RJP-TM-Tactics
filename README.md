@@ -1,3 +1,19 @@
+## V1.10.7 — Comparar os 11 titulares efetivamente utilizados (12/12/2026)
+
+**Integração com TM:** a APK reutiliza o navegador oficial interno já usado para importar o plantel. Em Análise, o botão **Consultar próximo Preview no TM** abre o TM para navegação em Calendário → próximo jogo → Preview → «Ler antevisão». Após confirmação no separador Adversário, nome e data ficam disponíveis como valores iniciais do plano pré-jogo. Esta navegação não é um acesso direto garantido à página específica do encontro.
+
+Para jogos terminados associados a um plano, o botão **Procurar titulares no TM** permite abrir o relatório do jogo na APK e tocar na opção existente «Ler antevisão». O texto é analisado localmente para sugerir nomes do nosso plantel. Só há pré-seleção se existir um cabeçalho explícito de titulares e exatamente 11 nomes reconhecidos; a confirmação continua sempre manual. Não há recolha de cookies, passwords ou consulta automática de uma API não autorizada. A WebApp e páginas sem dados legíveis continuam a permitir registo manual. A leitura real de diferentes páginas TM exige validação em dispositivo.
+
+
+
+- Nos jogos com plano pré-jogo associado, o histórico permite **registar ou rever manualmente os 11 titulares reais** por seleção de jogadores do plantel, incluindo atletas guardados no plano original.
+- Botão opcional para preencher com o onze recomendado, exigindo confirmação do utilizador antes de guardar. **Nunca assume que o onze sugerido foi efetivamente utilizado.**
+- Deteta coincidência dos 11 jogadores por ID, independentemente da ordem, e mostra quantos coincidiram, quem entrou e quem saiu.
+- Relatórios separam onzes confirmados, idênticos, diferentes e não verificados.
+- Guarda a fotografia nominal dos titulares utilizados no histórico e no backup; dados antigos ficam com onze desconhecido, sem eliminar resultados.
+- Não avalia posições efetivamente desempenhadas, minutos, substituições durante o jogo nem causalidade dos resultados.
+- Mantém o mesmo `appId` Android, chave de armazenamento local e mecanismo OTA.
+
 ## V1.10.6 — Auditoria de recomendações pré/pós-jogo (12/12/2026)
 
 - Novo cartão **Plano pré-jogo** em Análise: guarda a formação selecionada, os 11 jogadores (ID, nome, posição), os respetivos índices e a data da recomendação.

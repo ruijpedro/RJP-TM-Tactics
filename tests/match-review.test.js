@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {normalizeOwnMatch,sanitizeOwnMatches,ownMatchSummary} from '../src/match-review.js';
+import {normalizeOwnMatch,sanitizeOwnMatches,ownMatchSummary,normalizeActualStarters} from '../src/match-review.js';
 
 const base={id:'m1',date:'2026-11-10',opponent:'Atlético',formation:'4-3-3',venue:'casa',gf:2,ga:1};
 test('regista um jogo terminado com resultado e formação reais',()=>{
@@ -101,4 +101,23 @@ test('registo pós-jogo antigo sem plano permanece válido; plano opcional é co
  assert.equal(newer.planId,'rjp-plan-123');
  const sanitized=sanitizeOwnMatches([newer],{today:'2026-12-12'});
  assert.equal(sanitized[0].planId,'rjp-plan-123');
+});
+
+test('o onze utilizado necessita de exatamente 11 IDs distintos com nomes',()=>{
+ const actual=Array.from({length:11},(_,i)=>({id:'x'+i,name:'Titular '+i}));
+ assert.deepEqual(normalizeActualStarters(actual),actual);
+ assert.throws(()=>normalizeActualStarters(actual.slice(0,10)));
+ assert.throws(()=>normalizeActualStarters(actual.map((x,i)=>i===1?{id:'x0',name:x.name}:x)));
+ assert.throws(()=>normalizeActualStarters(actual.map((x,i)=>i===2?{id:x.id,name:''}:x)));
+});
+test('resultados antigos e registos incompletos não se perdem ao adicionar onze real',()=>{
+ const before=normalizeOwnMatch(base,{today:'2026-12-12'});
+ assert.equal(before.actualStarters,null);
+ const broken=normalizeOwnMatch({...base,actualStarters:[{id:'x',name:'Só um'}]},{today:'2026-12-12'});
+ assert.equal(broken.id,base.id);
+ assert.equal(broken.actualStarters,null);
+ const complete=Array.from({length:11},(_,i)=>({id:'r'+i,name:'Jogador '+i}));
+ const updated=normalizeOwnMatch({...base,actualStarters:complete},{today:'2026-12-12'});
+ assert.equal(updated.actualStarters.length,11);
+ assert.deepEqual(sanitizeOwnMatches([updated],{today:'2026-12-12'})[0].actualStarters,complete);
 });

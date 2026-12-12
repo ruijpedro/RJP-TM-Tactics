@@ -15,6 +15,18 @@ const validDate=value=>{
  const d=new Date(date+'T12:00:00Z');
  return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===date;
 };
+/** Onze realmente utilizado, declarado pelo utilizador, nunca inferido do plano.
+ * IDs persistem mesmo que o jogador saia do plantel entretanto.
+ */
+export function normalizeActualStarters(input){
+ if(!Array.isArray(input)||input.length!==11)throw Error('Indica os 11 titulares efetivamente utilizados.');
+ const ids=new Set();
+ return input.map(value=>{
+  const id=maxText(value?.id,95),name=maxText(value?.name,90);
+  if(!id||!name||ids.has(id))throw Error('Os 11 titulares devem ser diferentes e identificáveis.');
+  ids.add(id);return {id,name};
+ });
+}
 export function normalizeOwnMatch(raw,{today=new Date().toISOString().slice(0,10)}={}){
  if(!raw||typeof raw!=='object')throw Error('Registo inválido.');
  const date=maxText(raw.date,10);
@@ -30,7 +42,12 @@ export function normalizeOwnMatch(raw,{today=new Date().toISOString().slice(0,10
  const gf=numericScore(raw.gf??raw.goalsFor,'os golos marcados');
  const ga=numericScore(raw.ga??raw.goalsAgainst,'os golos sofridos');
  const id=maxText(raw.id,95)||'tm-match-'+date+'-'+maxText(opponent,35).toLowerCase().replace(/\s+/g,'-');
- return {id,date,opponent,formation,venue,opponentLevel,gf,ga,notes:maxText(raw.notes,300),planId:maxText(raw.planId,95)};
+ let actualStarters=null;
+ if(Array.isArray(raw.actualStarters)){
+  try{actualStarters=normalizeActualStarters(raw.actualStarters);}
+  catch{ /* Dados de onze inválidos não podem eliminar o resultado de um jogo antigo. */ }
+ }
+ return {id,date,opponent,formation,venue,opponentLevel,gf,ga,notes:maxText(raw.notes,300),planId:maxText(raw.planId,95),actualStarters};
 }
 export function sanitizeOwnMatches(input,{today=new Date().toISOString().slice(0,10),limit=100}={}){
  if(!Array.isArray(input))return [];

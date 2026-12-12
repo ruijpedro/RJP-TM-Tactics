@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {createMatchPlan,normalizeMatchPlan,sanitizeMatchPlans,evaluateMatchPlans} from '../src/match-plan.js';
+import {createMatchPlan,normalizeMatchPlan,sanitizeMatchPlans,evaluateMatchPlans,compareActualEleven} from '../src/match-plan.js';
 
 const sample={
  name:'4-3-3',average:82.4,
@@ -46,4 +46,53 @@ test('app mantém planos e histórico em backups e nas ações de resultados',()
  assert.match(s,/sanitizeMatchPlans\(d\.matchPlans\)/);
  assert.match(s,/pregamePlanForm/);
  assert.match(s,/planId/);
+});
+
+test('confirma os mesmos 11 por identidade, não pela ordem da lista',()=>{
+ const actual=[...p.starters].reverse().map(x=>({id:x.id,name:x.name}));
+ const diff=compareActualEleven(p,actual);
+ assert.equal(diff.sameEleven,true);
+ assert.equal(diff.common,11);
+ assert.equal(diff.changes,0);
+ const record=evaluateMatchPlans([p],[{id:'m1',date:p.matchDate,opponent:p.opponent,
+  formation:'4-3-3',planId:p.id,gf:0,ga:4,actualStarters:actual}]);
+ assert.equal(record.actualCompared,1);
+ assert.equal(record.actualIdentical,1);
+ assert.equal(record.rows[0].outcome,'derrota');
+});
+test('deteta substituições reais e não confunde alteração de formação com titulares',()=>{
+ const actual=p.starters.slice(0,9).map(x=>({id:x.id,name:x.name}));
+ actual.push({id:'extra1',name:'Novo A'},{id:'extra2',name:'Novo B'});
+ const compared=evaluateMatchPlans([p],[{id:'m1',date:p.matchDate,opponent:p.opponent,
+  formation:'4-3-3',planId:p.id,gf:3,ga:0,actualStarters:actual}]);
+ assert.equal(compared.followed,1);
+ assert.equal(compared.actualDifferent,1);
+ assert.equal(compared.rows[0].actualEleven.common,9);
+ assert.deepEqual(compared.rows[0].actualEleven.added.map(x=>x.name),['Novo A','Novo B']);
+ assert.equal(compared.rows[0].actualEleven.removed.length,2);
+});
+test('sem onze real confirmado não é falsamente contado como onze idêntico',()=>{
+ const rows=evaluateMatchPlans([p],[{id:'m1',date:p.matchDate,opponent:p.opponent,
+  formation:'4-3-3',planId:p.id,gf:1,ga:0}]);
+ assert.equal(rows.actualUnverified,1);
+ assert.equal(rows.actualCompared,0);
+ assert.equal(rows.actualIdentical,0);
+ assert.equal(rows.rows[0].actualEleven,null);
+});
+test('interface apresenta o editor, exige confirmação e preserva os titulares nos backups',()=>{
+ const code=fs.readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+ assert.match(code,/id="actualElevenForm"/);
+ assert.match(code,/normalizeActualStarters\(/);
+ assert.match(code,/data-action="editActualEleven"/);
+ assert.match(code,/db\.matchHistory=sanitizeOwnMatches/);
+});
+
+test('captura assistida reutiliza navegador TM sem confirmar automaticamente os titulares',()=>{
+ const source=fs.readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+ assert.match(source,/TM_CAPTURE_KEY/);
+ assert.match(source,/importActualElevenTM/);
+ assert.match(source,/matchPageLineupCandidates\(/);
+ assert.match(source,/actualElevenSuggestion/);
+ assert.match(source,/importActualElevenTM[\s\S]*?openTM\('home'\)/);
+ assert.match(source,/data-action="openTMUpcoming"/);
 });
