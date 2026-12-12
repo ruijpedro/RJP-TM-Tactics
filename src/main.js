@@ -702,6 +702,22 @@ async function openTM(page='players'){if(!isNative){window.open(page==='market'?
  try{await TMBridge.openBrowser({page});}catch(e){notify('Navegador não disponível nesta compilação. '+e.message,true);}}
 function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-form],[data-player]');if(!el)return;
  const action=el.dataset.action;
+ if(action==='importStage'){
+  const stage=el.dataset.stage;
+  if(!['preview','post','plantel'].includes(stage))return;
+  state.tab='importar';state.importStage=stage;render();window.scrollTo(0,0);return;
+ }
+ if(action==='openImportPreview'||action==='openImportPost'){
+  state.tab='importar';state.importStage=action==='openImportPreview'?'preview':'post';
+  render();window.scrollTo(0,0);return;
+ }
+ if(action==='deletePlayerRating'){
+  const match=db.matchHistory.find(m=>m.id===el.dataset.id);
+  if(!match?.playerRatings?.some(p=>p.playerId===el.dataset.playerid))return;
+  if(!confirm('Eliminar a nota deste jogador neste jogo?'))return;
+  match.playerRatings=sanitizePlayerMatchRatings(match.playerRatings.filter(p=>p.playerId!==el.dataset.playerid));
+  persist();render();notify('Nota removida do histórico.');return;
+ }
  if(action==='closeActualEleven'){
   state.actualElevenSuggestion=null;
   if(e.target.closest('.actual-eleven-modal')&&!e.target.classList.contains('close')&&e.target.dataset.action!=='closeActualEleven')return;
@@ -716,7 +732,7 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
  if(action==='parsePastedMatchReport'){
   try{
    state.reportDraft=parsePastedMatchReport($('matchReportPaste')?.value||'',db.club);
-   state.tab='resultados';render();notify('Texto analisado. Confirma o resultado e a formação antes de guardar.');
+   state.tab='importar';state.importStage='post';render();notify('Texto analisado. Confirma o resultado e a formação antes de guardar.');
   }catch(error){notify(error.message,true);}
   return;
  }
@@ -728,7 +744,7 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
  }
  if(action==='openTMUpcoming'){
   localStorage.removeItem(TM_CAPTURE_KEY);
-  state.tab='adversario';render();openTM('home');return;
+  state.tab='importar';state.importStage='preview';render();openTM('home');return;
  }
  if(action==='importActualElevenTM'){
   const match=db.matchHistory.find(m=>m.id===state.actualElevenMatch);
@@ -837,7 +853,7 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
  }
  if(action==='openTMMarket'){localStorage.removeItem(TM_CAPTURE_KEY);openTM('market');return;}
  if(action==='openTM'){localStorage.removeItem(TM_CAPTURE_KEY);openTM();return;}
- if(action==='openTMCalendar'){localStorage.removeItem(TM_CAPTURE_KEY);openTM('home');return;}
+ if(action==='openTMCalendar'){localStorage.removeItem(TM_CAPTURE_KEY);state.tab='importar';state.importStage='preview';render();openTM('home');return;}
  if(action==='openTMRival'){localStorage.removeItem(TM_CAPTURE_KEY);openTM('home');return;}
  if(action==='cancelRival'){state.rivalCandidate=null;render();return;}
  if(action==='acceptRival'){
@@ -848,7 +864,7 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
  }
  if(action==='clearRival'){if(!confirm('Apagar jogadores do adversário guardados localmente?'))return;db.rivalRoster=[];persist();render();return;}
  if(action==='parsePreviewText'){
-  try{db.preview=parsePreviewCapture({title:'Texto copiado do TM',text:$('previewPaste')?.value||''},db.club);persist();render();notify('Texto analisado. Confirma o próximo adversário.');}
+  try{db.preview=parsePreviewCapture({title:'Texto copiado do TM',text:$('previewPaste')?.value||''},db.club);state.tab='importar';state.importStage='preview';persist();render();notify('Texto analisado. Confirma o próximo adversário.');}
   catch(err){notify(err.message,true);}return;
  }
  if(action==='inspectSuggestion'||action==='compareFromDetail'){
@@ -894,6 +910,23 @@ function onChange(e){
  if(e.target.id==='devPosition'){state.devPosition=e.target.value;render();return;}
  if(e.target.id==='formationChoice'){state.formation=e.target.value;render();}if(e.target.id==='roleChoice'){state.position=e.target.value;state.compareA=null;state.compareB=null;render();}if(e.target.id==='compareA'||e.target.id==='compareB'){state[e.target.id]=e.target.value;render();}}
 function onSubmit(e){
+ if(e.target.id==='matchRatingForm'){
+  e.preventDefault();
+  try{
+   const data=Object.fromEntries(new FormData(e.target).entries());
+   const match=db.matchHistory.find(x=>x.id===data.matchId);
+   const player=db.players.find(x=>String(x.id)===data.playerId);
+   if(!match||!player)throw Error('Seleciona um jogo e um jogador válido do plantel.');
+   const parsed=normalizePlayerMatchRating({playerId:player.id,playerName:player.name,rating:data.rating,origin:'manual'});
+   const previous=match.playerRatings||[];
+   if(previous.some(x=>x.playerId===parsed.playerId)&&!confirm('Já existe uma nota desse jogador para este jogo. Substituir?'))return;
+   if(!previous.some(x=>x.playerId===parsed.playerId)&&previous.length>=30)throw Error('Limite de 30 classificações por jogo.');
+   match.playerRatings=sanitizePlayerMatchRatings([parsed,...previous.filter(x=>x.playerId!==parsed.playerId)]);
+   persist();render();
+   notify('Nota individual guardada e evolução atualizada.');
+  }catch(error){notify(error.message,true);}
+  return;
+ }
  if(e.target.id==='matchReportForm'){
   e.preventDefault();
   const draft=state.reportDraft;
@@ -921,7 +954,7 @@ function onSubmit(e){
     notes:data.notes||existing?.notes||'',reportEvidence:sanitizeMatchReportEvidence(draft)};
    const match=normalizeOwnMatch(raw);
    db.matchHistory=sanitizeOwnMatches([match,...db.matchHistory.filter(m=>m.id!==match.id)]);
-   state.reportDraft=null;persist();render();notify(existing?'Relatório anexado ao jogo existente.':'Resultado do relatório confirmado e guardado.');
+   state.reportDraft=null;state.tab='resultados';state.importStage='post';persist();render();notify(existing?'Relatório anexado ao jogo existente.':'Resultado confirmado. Podes agora guardar as notas individuais.');
   }catch(error){notify(error.message,true);}
   return;
  }
