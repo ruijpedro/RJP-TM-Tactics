@@ -1,3 +1,13 @@
+## V1.10.12 — Alertas de rendimento rigorosos, apenas para jogadores reais (12/12/2026)
+
+- Os alertas continuam exclusivamente dependentes dos **IDs dos jogadores existentes no plantel importado**. Os nomes fictícios de teste não existem na aplicação nem podem ser acrescentados por este módulo.
+- A **Análise** apresenta agora uma síntese dos jogadores com duas notas registadas abaixo de 5,0, com acesso ao Pós-jogo para rever o histórico e as opções.
+- **Registos completos até onde sabemos:** duas notas baixas sem jogos intermédios/posteriores registados sem avaliação → «Rever titularidade» e alternativa para comparação.
+- **Registos com lacunas:** existem jogos intermédios ou posteriores da equipa sem avaliação do jogador → «Confirmar avaliações em falta», sem recomendação de substituição imediata. São mostradas lacunas e, quando conhecido, número de jogos em que foi titular e não existe nota.
+- As alternativas continuam limitadas a jogadores disponíveis e posicionalmente compatíveis. O ecrã distingue o índice tático do titular e a diferença do possível substituto, evitando confundir a nota TM (0–10) com o índice RJP (0–100).
+- O motor **não modifica o onze, não exclui jogadores e não recalibra atributos automaticamente**. Histórico incompleto pode impedir inferir as duas últimas partidas realmente disputadas.
+- Preserva a chave de armazenamento `rjp_tm_tactics_v1`, o Android appId, os jogadores reais, os relatórios guardados, as táticas e o mecanismo OTA.
+
 ## V1.10.11 — Separador Importar TM e evolução individual (12/12/2026)
 
 - Novo separador de acesso **Importar TM** na barra inferior, com três áreas **Pré-jogo / Preview**, **Pós-jogo / Relatório** e **Plantel**; mantém intactos os importadores anteriores e os backups.
