@@ -102,3 +102,50 @@ test('importação do novo plantel não deve apagar as táticas guardadas (códi
  assert.match(source,/progressHistory:history/);
  assert.match(source,/data-action=\"saveTactic\"/);
 });
+
+
+import {availabilitySummary,isPlayerAvailable,unavailableReason,playerPositionProfile,compareFormationLineups} from '../src/analysis.js';
+test('registos TM com lesão e suspensão 0 contam como disponíveis no motor e no ecrã',()=>{
+ const roster=Array.from({length:52},(_,i)=>({...demoPlayers[i%demoPlayers.length],id:'r-'+i,inj:'0',ban:'0'}));
+ const counts=availabilitySummary(roster);
+ assert.equal(counts.total,52);assert.equal(counts.available,52);
+ assert.equal(counts.lesionado,0);assert.equal(counts.suspenso,0);
+ assert.equal(isPlayerAvailable(roster[0]),true);
+ assert.ok(rating(roster.find(x=>x.fp==='F'),'F')>0);
+ assert.ok(compareFormations(roster).length>0);
+ const source=fs.readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+ assert.match(source,/availabilitySummary\(db\.players\)/);
+ assert.match(source,/availability\.available/);
+});
+test('lesões, suspensões e exclusões têm uma classificação consistente',()=>{
+ const base={...demoPlayers[1],inj:'0',ban:'0',excluded:false};
+ assert.equal(unavailableReason(base),null);
+ assert.equal(unavailableReason({...base,inj:'2'}),'lesionado');
+ assert.equal(unavailableReason({...base,ban:'1'}),'suspenso');
+ assert.equal(unavailableReason({...base,excluded:true}),'excluido');
+ assert.equal(unavailableReason({...base,ban:'g'}),null);
+ assert.equal(rating({...base,inj:'2'},'DC'),0);
+ const summary=availabilitySummary([base,{...base,inj:'3'},{...base,ban:'1'},{...base,excluded:true}]);
+ assert.deepEqual(summary,{total:4,available:1,lesionado:1,suspenso:1,excluido:1});
+});
+test('perfil posicional distingue qualidade técnica de adaptação sem editar jogador',()=>{
+ const p=demoPlayers.find(x=>x.fp==='F');
+ assert.ok(p);
+ const before=structuredClone(p),profile=playerPositionProfile(p,{limit:6});
+ assert.equal(profile.length,6);
+ assert.ok(profile.some(x=>x.pos==='F'&&x.natural&&x.fit===1));
+ assert.ok(profile.every(x=>Number.isFinite(x.technical)&&Number.isFinite(x.fit)&&Number.isFinite(x.positionalLoss)));
+ assert.ok(profile.every(x=>x.positionalLoss>=0));
+ assert.deepEqual(p,before);
+});
+test('comparação tática identifica trocas e médias dos setores com 11 titulares',()=>{
+ const a=analyzeFormation(demoPlayers,'4-3-3');
+ const b=analyzeFormation(demoPlayers,'3-2-3-1-1');
+ const difference=compareFormationLineups(a,b);
+ assert.ok(difference);
+ assert.equal(difference.sectors.reduce((n,x)=>n+x.current.count,0),11);
+ assert.equal(difference.sectors.reduce((n,x)=>n+x.other.count,0),11);
+ assert.equal(difference.entering.length,difference.leaving.length);
+ assert.ok(Math.abs(difference.delta-(b.average-a.average))<1e-8);
+ assert.equal(compareFormationLineups(a,null),null);
+});
