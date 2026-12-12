@@ -49,7 +49,7 @@ public class TmBrowserActivity extends Activity {
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(Color.rgb(8,34,29));
         LinearLayout bar=new LinearLayout(this);bar.setOrientation(LinearLayout.HORIZONTAL);bar.setPadding(dp(4),dp(3),dp(4),dp(3));
         Button back=button("‹ Voltar"),players=button("Plantel"),importer=button("✓ Plantel"),close=button("Fechar");
-        Button home=button("Início TM"),preview=button("⇩ Ler antevisão"),rival=button("⇩ Plantel rival");
+        Button home=button("Início TM"),preview=button("⇩ Preview"),match=button("⇩ Jogo"),rival=button("⇩ Rival");
         bar.addView(back,new LinearLayout.LayoutParams(0,dp(47),1));
         bar.addView(players,new LinearLayout.LayoutParams(0,dp(47),1));
         bar.addView(importer,new LinearLayout.LayoutParams(0,dp(47),1.3f));
@@ -57,8 +57,9 @@ public class TmBrowserActivity extends Activity {
         LinearLayout bar2=new LinearLayout(this);bar2.setOrientation(LinearLayout.HORIZONTAL);
         bar2.setPadding(dp(4),0,dp(4),dp(2));
         bar2.addView(home,new LinearLayout.LayoutParams(0,dp(42),1));
-        bar2.addView(preview,new LinearLayout.LayoutParams(0,dp(42),1.5f));
-        bar2.addView(rival,new LinearLayout.LayoutParams(0,dp(42),1.5f));
+        bar2.addView(preview,new LinearLayout.LayoutParams(0,dp(42),1.2f));
+        bar2.addView(match,new LinearLayout.LayoutParams(0,dp(42),1));
+        bar2.addView(rival,new LinearLayout.LayoutParams(0,dp(42),1));
         pageLabel=new TextView(this);pageLabel.setTextColor(Color.rgb(202,235,213));pageLabel.setTextSize(11);
         pageLabel.setPadding(dp(12),dp(4),dp(12),dp(6));pageLabel.setText("TM — inicia sessão e abre Plantel → Jogadores");
         web=new WebView(this);WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);
@@ -86,6 +87,7 @@ public class TmBrowserActivity extends Activity {
         importer.setOnClickListener(v->importNow());
         home.setOnClickListener(v->web.loadUrl(HOME));
         preview.setOnClickListener(v->capturePreview());
+        match.setOnClickListener(v->captureMatch());
         rival.setOnClickListener(v->captureRival());
         close.setOnClickListener(v->finish());
         web.loadUrl("market".equals(getIntent().getStringExtra("start_page"))?"https://trophymanager.com/transfer/":"home".equals(getIntent().getStringExtra("start_page"))?HOME:START);
@@ -171,6 +173,78 @@ public class TmBrowserActivity extends Activity {
             }catch(Exception ex){new AlertDialog.Builder(this).setTitle("Importação TM").setMessage(ex.getMessage()).setPositiveButton("OK",null).show();}
         });
     }
+    /**
+     * Leitura DOM sob ação do utilizador. Apenas URL oficial TM em HTTPS.
+     * Extrai identificadores /players/{id}, nomes visíveis e classes DOM limitadas.
+     * NÃO lê cookies, campos de formulário, passwords, scripts, HTML integral,
+     * nem fornece ordens ao jogo. O utilizador valida os onze na RJP.
+     */
+    private void captureMatch(){
+        String u=web.getUrl();
+        if(u==null||!allowed(Uri.parse(u))){
+            Toast.makeText(this,"Abre o jogo no domínio oficial do Trophy Manager.",Toast.LENGTH_LONG).show();return;
+        }
+        String js="""
+            (function(){try{
+              if(location.protocol!=='https:'||!['trophymanager.com','www.trophymanager.com'].includes(location.hostname))
+                return JSON.stringify({error:'Origem não autorizada.'});
+              var text=document.body?String(document.body.innerText||'').slice(0,25000):'';
+              var nodes=Array.from(document.querySelectorAll('a[href], [data-player-id]')).slice(0,1800);
+              var links=[],seen=new Set();
+              for(var el of nodes){
+                if(links.length>=180)break;
+                var id=String(el.getAttribute('data-player-id')||'');
+                if(!/^[0-9]{1,20}$/.test(id)){
+                  var href=el.getAttribute('href')||'';
+                  try{
+                    var ref=new URL(href,location.href);
+                    var parts=ref.pathname.split('/').filter(Boolean);
+                    id=(ref.protocol==='https:'&&['trophymanager.com','www.trophymanager.com'].includes(ref.hostname)&&parts[0]==='players')?parts[1]:'';
+                  }catch(_){id='';}
+                }
+                if(!/^[0-9]{1,20}$/.test(id))continue;
+                var tags=[],node=el;
+                for(var level=0;node&&node!==document.body&&level<6;node=node.parentElement,level++){
+                  var c=typeof node.className==='string'?node.className:'';
+                  var marker=[node.tagName||'',c.slice(0,120),String(node.id||'').slice(0,50),
+                     String(node.getAttribute('data-role')||'').slice(0,35)].join(' ');
+                  tags.push(marker.slice(0,180));
+                }
+                var key=id+'|'+tags.join('|');
+                if(seen.has(key))continue;
+                seen.add(key);
+                links.push({playerId:id,name:String(el.innerText||el.title||'').trim().slice(0,90),tags:tags});
+              }
+              var s=(typeof SESSION!=='undefined'?SESSION:window.SESSION)||{};
+              return JSON.stringify({kind:'matchDom',url:location.origin+location.pathname,
+                title:String(document.title||'').slice(0,160),club:String(s.clubname||'').slice(0,100),
+                text:text,domLinks:links});
+            }catch(e){return JSON.stringify({error:String(e.message||e)});}})()
+            """;
+        web.evaluateJavascript(js,value->{
+            try{
+                Object decoded=new JSONTokener(value).nextValue();
+                if(!(decoded instanceof String))throw new Exception("Resposta da página inesperada.");
+                JSONObject payload=new JSONObject((String)decoded);
+                if(payload.has("error"))throw new Exception(payload.optString("error"));
+                if(payload.optString("text").trim().length()<20)throw new Exception("Abre primeiro o relatório da partida.");
+                if(payload.toString().length()>300000)throw new Exception("Dados demasiado extensos para importação.");
+                int count=payload.optJSONArray("domLinks")==null?0:payload.optJSONArray("domLinks").length();
+                new AlertDialog.Builder(this).setTitle("Ler relatório do jogo")
+                  .setMessage("Encontradas "+count+" referências a jogadores na página. A RJP vai analisar os IDs e os elementos visíveis, mas exige a confirmação dos titulares. Não lê credenciais nem altera o TM.")
+                  .setNegativeButton("Cancelar",null)
+                  .setPositiveButton("Analisar na RJP",(d,w)->{
+                      getSharedPreferences(TMBridgePlugin.STORE,MODE_PRIVATE).edit()
+                        .putString(TMBridgePlugin.PENDING_PREVIEW,payload.toString()).apply();
+                      finish();
+                  }).show();
+            }catch(Exception ex){
+                new AlertDialog.Builder(this).setTitle("Ler jogo TM")
+                  .setMessage(ex.getMessage()).setPositiveButton("OK",null).show();
+            }
+        });
+    }
+
     private void importNow(){
         String u=web.getUrl();
         if(u==null||!allowed(Uri.parse(u))||!Uri.parse(u).getPath().startsWith("/players")){
