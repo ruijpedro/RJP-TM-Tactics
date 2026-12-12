@@ -13,6 +13,7 @@ import {playerSnapshot,mergeSnapshot,snapshotsFor,progressionReport,sanitizeHist
 import {investmentCandidate,investmentAnalysis,sanitizeInvestmentList} from './investment.js';
 import {candidateSquadImpact} from './scouting.js';
 import {normalizeOwnMatch,sanitizeOwnMatches,ownMatchSummary} from './match-review.js';
+import {createMatchPlan,sanitizeMatchPlans,evaluateMatchPlans} from './match-plan.js';
 const STORAGE='rjp_tm_tactics_v1';
 const TMBridge=registerPlugin('TMBridge');
 let db;
@@ -32,6 +33,8 @@ if(!Array.isArray(db.investments))db.investments=[];
 db.investments=sanitizeInvestmentList(db.investments);
 if(!Array.isArray(db.matchHistory))db.matchHistory=[];
 db.matchHistory=sanitizeOwnMatches(db.matchHistory);
+if(!Array.isArray(db.matchPlans))db.matchPlans=[];
+db.matchPlans=sanitizeMatchPlans(db.matchPlans);
 const state={rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
 const $=id=>document.getElementById(id);
 const isNative=Capacitor.isNativePlatform();
@@ -78,6 +81,7 @@ function renderAnalysis(selected,all){
  <section class="gridpanels"><section class="panel"><div class="section-head"><h2>Melhores formações</h2></div><div class="formation-list">${all.slice(0,6).map((r,i)=>`<button data-form="${safe(r.name)}" class="formation-row ${selected.name===r.name?'chosen':''}"><span class="place">${i+1}º</span><strong>${safe(r.name)}</strong><div class="progress"><i style="width:${r.average}%"></i></div>${badge(r.average)}</button>`).join('')}</div></section>
  <section class="panel"><div class="section-head"><h2>Estilo sugerido</h2></div><p class="muted">Adequação ao perfil dos titulares (não é uma previsão do motor TM).</p><div class="styles-list">${advice.map((a,i)=>`<div class="style-row"><div><strong>${i===0?'★ ':''}${safe(a.name)}</strong><small>${safe(a.detail)}</small></div>${badge(a.score)}</div>`).join('')}</div><p class="tip">Mentalidade inicial: <b>${safe(preferredMentality(selected))}</b>. Confirma com a força e estilo do adversário.</p></section></section>
  ${renderFormationComparison(selected,all)}
+ ${renderPregamePlan(selected)}
  <section class="panel"><div class="section-head"><h2>Decisões do treinador</h2></div>
   ${selected.gaps.length?`<p>Posições com maior margem de melhoria:</p><div class="issue-list">${selected.gaps.map(s=>`<div class="issue"><span>⚠ ${safe(s.position)}</span><div><strong>${safe(s.player.name)}</strong><small>Índice ${num(s.score)} · adequação ${Math.round(suitability(s.player,s.position)*100)}%</small></div></div>`).join('')}</div>`:'<p>Não se destacam posições abaixo do limiar indicativo de 55 pontos com esta formação.</p>'}
   <h3>Possíveis mudanças de posição</h3>
@@ -469,7 +473,7 @@ function bindInputFile(){
    const d=parsed.data;const players=normalizeRoster(d.players);
    if(!confirm(`Restaurar ${players.length} jogadores e o histórico? Substituirá os dados atuais desta instalação.`))return;
    db={...d,players,formations:Array.isArray(d.formations)?d.formations.map(x=>{try{return validateCustomFormation(x);}catch{return null;}}).filter(Boolean).slice(0,30):[],
-    progressHistory:sanitizeHistory(d.progressHistory,new Set(players.map(p=>p.id))),investments:sanitizeInvestmentList(d.investments),matchHistory:sanitizeOwnMatches(d.matchHistory),demo:!!d.demo,maxForeigners:Number.isInteger(d.maxForeigners)&&d.maxForeigners>=0&&d.maxForeigners<=11?d.maxForeigners:5};
+    progressHistory:sanitizeHistory(d.progressHistory,new Set(players.map(p=>p.id))),investments:sanitizeInvestmentList(d.investments),matchHistory:sanitizeOwnMatches(d.matchHistory),matchPlans:sanitizeMatchPlans(d.matchPlans),demo:!!d.demo,maxForeigners:Number.isInteger(d.maxForeigners)&&d.maxForeigners>=0&&d.maxForeigners<=11?d.maxForeigners:5};
    if(!db.opponent||!Array.isArray(db.opponent.matches))db.opponent=emptyOpponent();
    if(!Array.isArray(db.rivalRoster))db.rivalRoster=[];
    state.tab='analise';state.formation='auto';state.devPlayer='';state.detail=null;state.edit=null;persist();render();notify('Backup completo restaurado.');
