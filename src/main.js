@@ -209,6 +209,17 @@ function renderImportedMatchReport(){
  </details>
  </section>`;
 }
+function renderSavedReportEvidence(evidence){
+ if(!evidence)return '';
+ const labels={possession:'Posse (%)',shots:'Remates',shotsOnTarget:'Remates à baliza',setPieces:'Bolas paradas',yellowCards:'Amarelos',redCards:'Vermelhos'};
+ return `<details class="match-report-evidence"><summary>Relatório do TM guardado</summary>
+   <p class="tiny">Fonte: ${safe(evidence.sourceUrl)}. Indícios disponíveis no momento da captura.</p>
+   ${Object.entries(evidence.stats||{}).map(([k,v])=>`<p class="tiny">${safe(labels[k]||k)}: casa ${v.home} · fora ${v.away}</p>`).join('')}
+   ${(evidence.events||[]).slice(0,30).map(v=>`<p class="tiny">• ${safe(v)}</p>`).join('')}
+   ${(evidence.ratings||[]).slice(0,25).map(v=>`<p class="tiny">${safe(v.name)}: ${v.rating}/10 (equipa por confirmar)</p>`).join('')}
+   <p class="tiny">As classificações e os eventos foram lidos como texto, sem validação estrutural das equipas.</p>
+ </details>`;
+}
 /** Jogos da própria equipa, independentes do observador de adversários. */
 function renderOwnMatches(formations){
  const summary=ownMatchSummary(db.matchHistory,{venue:state.reviewVenue,opponentLevel:state.reviewLevel});
@@ -223,7 +234,7 @@ function renderOwnMatches(formations){
  const report=evaluateMatchPlans(db.matchPlans,db.matchHistory);
  const usedPlanIds=new Set(db.matchHistory.map(m=>m.planId).filter(Boolean));
  const selectablePlans=db.matchPlans.filter(p=>!usedPlanIds.has(p.id));
- const history=db.matchHistory.map(m=>`<div class="match-stat"><div><b>${safe(m.date)} · ${safe(m.opponent)}</b><small>${safe(m.formation)} · ${safe(m.venue)} · ${m.gf>m.ga?'Vitória':m.gf===m.ga?'Empate':'Derrota'}</small><label class="match-level-label">Força do adversário<select data-match-level="${safe(m.id)}" aria-label="Força do adversário ${safe(m.opponent)}"><option value="desconhecido" ${m.opponentLevel==='desconhecido'?'selected':''}>Por classificar</option><option value="superior" ${m.opponentLevel==='superior'?'selected':''}>Mais forte</option><option value="equivalente" ${m.opponentLevel==='equivalente'?'selected':''}>Força semelhante</option><option value="inferior" ${m.opponentLevel==='inferior'?'selected':''}>Mais fraco</option></select></label>${m.notes?`<small>${safe(m.notes)}</small>`:''}${m.planId&&db.matchPlans.some(p=>p.id===m.planId)?`<button type="button" class="btn tinybtn" data-action="editActualEleven" data-id="${safe(m.id)}">${m.actualStarters?'Rever 11 titulares':'Registar 11 titulares'}</button>`:''}</div><div class="match-result"><b>${m.gf}–${m.ga}</b><button type="button" class="btn danger tinybtn" data-action="deleteOwnMatch" data-id="${safe(m.id)}">Apagar</button></div></div>`).join('');
+ const history=db.matchHistory.map(m=>`<div class="match-stat"><div><b>${safe(m.date)} · ${safe(m.opponent)}</b><small>${safe(m.formation)} · ${safe(m.venue)} · ${m.gf>m.ga?'Vitória':m.gf===m.ga?'Empate':'Derrota'}</small><label class="match-level-label">Força do adversário<select data-match-level="${safe(m.id)}" aria-label="Força do adversário ${safe(m.opponent)}"><option value="desconhecido" ${m.opponentLevel==='desconhecido'?'selected':''}>Por classificar</option><option value="superior" ${m.opponentLevel==='superior'?'selected':''}>Mais forte</option><option value="equivalente" ${m.opponentLevel==='equivalente'?'selected':''}>Força semelhante</option><option value="inferior" ${m.opponentLevel==='inferior'?'selected':''}>Mais fraco</option></select></label>${m.notes?`<small>${safe(m.notes)}</small>`:''}${renderSavedReportEvidence(m.reportEvidence)}${m.planId&&db.matchPlans.some(p=>p.id===m.planId)?`<button type="button" class="btn tinybtn" data-action="editActualEleven" data-id="${safe(m.id)}">${m.actualStarters?'Rever 11 titulares':'Registar 11 titulares'}</button>`:''}</div><div class="match-result"><b>${m.gf}–${m.ga}</b><button type="button" class="btn danger tinybtn" data-action="deleteOwnMatch" data-id="${safe(m.id)}">Apagar</button></div></div>`).join('');
  return `${renderImportedMatchReport()}<section class="panel"><div class="section-head"><div><h1>Resultados reais</h1><p>Histórico da tua equipa e desempenho observado por formação.</p></div><button class="btn" data-tab="analise">← Análise</button></div>
   <div class="match-kpis"><div><small>Jogos na seleção</small><b>${summary.total.games} / ${summary.allTotal.games}</b></div><div><small>V / E / D</small><b>${summary.total.wins} / ${summary.total.draws} / ${summary.total.losses}</b></div><div><small>Pontos/jogo</small><b>${value(summary.total.ppg)}</b></div><div><small>Golos +/−</small><b>${summary.total.gf} / ${summary.total.ga}</b></div></div>
   <p class="tiny">${summary.classification.known} adversários classificados · ${summary.classification.unknown} por classificar. Os resultados são introduzidos manualmente, não recolhidos do Trophy Manager.</p></section>
