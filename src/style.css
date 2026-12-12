@@ -125,3 +125,10 @@
 .player-form-timeline{margin-bottom:10px}
 .player-form-timeline select{width:100%;margin-top:6px}
 @media(max-width:540px){.import-stage-tabs{gap:5px}.import-stage{padding:10px 3px}.import-stage b{font-size:12px}.form-alert-entry{grid-template-columns:1fr}.form-alert-entry>p{grid-column:1}}
+
+/* V1.10.12 — atenção ao rendimento e qualidade dos dados. */
+.form-watch-panel{border-left:3px solid #d6a64b}
+.form-watch-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px 12px;border-top:1px solid var(--border);padding:9px 0}
+.form-watch-row b{min-width:120px;flex:1 1 155px}
+.form-watch-row small{color:var(--muted);font-size:12px;flex:1 1 115px}
+@media(max-width:540px){.form-watch-row{gap:4px 8px}}
