@@ -15,6 +15,7 @@ import {candidateSquadImpact} from './scouting.js';
 import {normalizeOwnMatch,sanitizeOwnMatches,ownMatchSummary,normalizeActualStarters} from './match-review.js';
 import {createMatchPlan,sanitizeMatchPlans,evaluateMatchPlans} from './match-plan.js';
 import {matchPageLineupCandidates} from './tm-match-capture.js';
+import {parseMatchReportCapture,sanitizeMatchReportEvidence} from './tm-match-report.js';
 const STORAGE='rjp_tm_tactics_v1';
 const TM_CAPTURE_KEY='rjp_tm_tactics_tm_capture_pending';
 const TMBridge=registerPlugin('TMBridge');
@@ -37,7 +38,7 @@ if(!Array.isArray(db.matchHistory))db.matchHistory=[];
 db.matchHistory=sanitizeOwnMatches(db.matchHistory);
 if(!Array.isArray(db.matchPlans))db.matchPlans=[];
 db.matchPlans=sanitizeMatchPlans(db.matchPlans);
-const state={nativeDomMatchCapable:false,actualElevenSuggestion:null,actualElevenMatch:null,rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
+const state={reportDraft:null,nativeDomMatchCapable:false,actualElevenSuggestion:null,actualElevenMatch:null,rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
 const $=id=>document.getElementById(id);
 const isNative=Capacitor.isNativePlatform();
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -178,6 +179,36 @@ function renderActualElevenModal(){
   <div class="row-buttons"><button type="submit" class="btn primary">Guardar onze utilizado</button><button type="button" class="btn" data-action="closeActualEleven">Cancelar</button></div>
  </form></div>`;
 }
+/** Revisão obrigatória dos resultados capturados no TM: nenhum dado é gravado automaticamente. */
+function renderImportedMatchReport(){
+ const r=state.reportDraft;
+ if(!r)return '';
+ const today=new Date().toISOString().slice(0,10);
+ const opts=Object.keys(combinedFormations(db.formations));
+ const available=db.matchPlans.filter(p=>!db.matchHistory.some(m=>m.planId===p.id));
+ const statLabels={possession:'Posse (%)',shots:'Remates',shotsOnTarget:'Remates à baliza',setPieces:'Bolas paradas',yellowCards:'Amarelos',redCards:'Vermelhos'};
+ return `<section class="panel match-import-review">
+ <div class="section-head"><div><h2>Confirmar relatório importado</h2><p>Dados recolhidos do navegador TM. Nada será guardado sem a tua confirmação.</p></div><button class="btn" type="button" data-action="discardMatchReport">Descartar</button></div>
+ <p class="tip"><b>Equipas na página:</b> ${safe(r.homeTeam||'Casa por confirmar')} — ${safe(r.awayTeam||'Visitante por confirmar')}. <b>Resultado do site:</b> ${r.homeGoals==null?'?':r.homeGoals}–${r.awayGoals==null?'?':r.awayGoals}.</p>
+ <form id="matchReportForm"><div class="form-grid">
+ <label>Data do jogo<input type="date" name="date" required max="${today}" value="${safe(r.date)}" /></label>
+ <label>Adversário<input name="opponent" required maxlength="95" placeholder="Confirma o clube adversário" value="${safe(r.suggestedVenue==='casa'?r.awayTeam:r.suggestedVenue==='fora'?r.homeTeam:'')}" /></label>
+ <label>Local (confirmar)<select name="venue" required><option value="" ${!r.suggestedVenue?'selected':''}>Selecionar local</option><option value="casa" ${r.suggestedVenue==='casa'?'selected':''}>Casa</option><option value="fora" ${r.suggestedVenue==='fora'?'selected':''}>Fora</option></select></label>
+ <label>Formação efetivamente utilizada<input name="formation" required maxlength="45" list="reportFormations" placeholder="Confirmar no TM"/><datalist id="reportFormations">${opts.map(n=>`<option value="${safe(n)}"></option>`).join('')}</datalist></label>
+ <label>Golos equipa da casa<input name="homeGoals" type="number" min="0" max="30" required value="${r.homeGoals??''}"/></label>
+ <label>Golos equipa visitante<input name="awayGoals" type="number" min="0" max="30" required value="${r.awayGoals??''}"/></label>
+ <label>Plano pré-jogo (facultativo)<select name="planId"><option value="">Não associar</option>${available.map(p=>`<option value="${safe(p.id)}" ${p.matchDate===r.date?'':'disabled'}>${safe(p.matchDate)} · ${safe(p.opponent)} · ${safe(p.formation)}</option>`).join('')}</select></label>
+ </div><label>Observações<textarea name="notes" rows="2" maxlength="300" placeholder="Ex.: expulsão, lesões, formação e circunstâncias"></textarea></label>
+ <p class="warning">Confirma os números e a identidade do clube. Os titulares continuam a exigir validação própria. Se o jogo foi em campo neutro, utiliza o registo manual.</p>
+ <button type="submit" class="btn primary">Confirmar e guardar resultado</button></form>
+ <details><summary>Estatísticas e indícios reconhecidos</summary>
+ <p class="tiny">Fonte: ${safe(r.sourceUrl)}. Os eventos e as classificações são elementos textuais não verificados individualmente.</p>
+ ${Object.entries(r.stats).map(([k,v])=>`<p class="tiny">${safe(statLabels[k]||k)}: casa ${v.home} · fora ${v.away}</p>`).join('')||'<p class="tiny">Sem estatísticas inequívocas.</p>'}
+ ${r.events.map(e=>`<p class="tiny">• ${safe(e)}</p>`).join('')}
+ ${r.ratings.map(e=>`<p class="tiny">${safe(e.name)} — ${e.rating}/10 (equipa por confirmar)</p>`).join('')}
+ </details>
+ </section>`;
+}
 /** Jogos da própria equipa, independentes do observador de adversários. */
 function renderOwnMatches(formations){
  const summary=ownMatchSummary(db.matchHistory,{venue:state.reviewVenue,opponentLevel:state.reviewLevel});
@@ -193,9 +224,10 @@ function renderOwnMatches(formations){
  const usedPlanIds=new Set(db.matchHistory.map(m=>m.planId).filter(Boolean));
  const selectablePlans=db.matchPlans.filter(p=>!usedPlanIds.has(p.id));
  const history=db.matchHistory.map(m=>`<div class="match-stat"><div><b>${safe(m.date)} · ${safe(m.opponent)}</b><small>${safe(m.formation)} · ${safe(m.venue)} · ${m.gf>m.ga?'Vitória':m.gf===m.ga?'Empate':'Derrota'}</small><label class="match-level-label">Força do adversário<select data-match-level="${safe(m.id)}" aria-label="Força do adversário ${safe(m.opponent)}"><option value="desconhecido" ${m.opponentLevel==='desconhecido'?'selected':''}>Por classificar</option><option value="superior" ${m.opponentLevel==='superior'?'selected':''}>Mais forte</option><option value="equivalente" ${m.opponentLevel==='equivalente'?'selected':''}>Força semelhante</option><option value="inferior" ${m.opponentLevel==='inferior'?'selected':''}>Mais fraco</option></select></label>${m.notes?`<small>${safe(m.notes)}</small>`:''}${m.planId&&db.matchPlans.some(p=>p.id===m.planId)?`<button type="button" class="btn tinybtn" data-action="editActualEleven" data-id="${safe(m.id)}">${m.actualStarters?'Rever 11 titulares':'Registar 11 titulares'}</button>`:''}</div><div class="match-result"><b>${m.gf}–${m.ga}</b><button type="button" class="btn danger tinybtn" data-action="deleteOwnMatch" data-id="${safe(m.id)}">Apagar</button></div></div>`).join('');
- return `<section class="panel"><div class="section-head"><div><h1>Resultados reais</h1><p>Histórico da tua equipa e desempenho observado por formação.</p></div><button class="btn" data-tab="analise">← Análise</button></div>
+ return `${renderImportedMatchReport()}<section class="panel"><div class="section-head"><div><h1>Resultados reais</h1><p>Histórico da tua equipa e desempenho observado por formação.</p></div><button class="btn" data-tab="analise">← Análise</button></div>
   <div class="match-kpis"><div><small>Jogos na seleção</small><b>${summary.total.games} / ${summary.allTotal.games}</b></div><div><small>V / E / D</small><b>${summary.total.wins} / ${summary.total.draws} / ${summary.total.losses}</b></div><div><small>Pontos/jogo</small><b>${value(summary.total.ppg)}</b></div><div><small>Golos +/−</small><b>${summary.total.gf} / ${summary.total.ga}</b></div></div>
   <p class="tiny">${summary.classification.known} adversários classificados · ${summary.classification.unknown} por classificar. Os resultados são introduzidos manualmente, não recolhidos do Trophy Manager.</p></section>
+  <section class="panel"><div class="section-head"><div><h2>Importar relatório do Trophy Manager</h2><p>Leitura local a partir do navegador integrado da APK, com confirmação obrigatória.</p></div><button class="btn primary" type="button" data-action="openTMReport">⇩ Abrir relatório no TM</button></div><p class="tiny">Abre o jogo concluído → Relatório → toca em «⇩ Jogo» no navegador TM (APK com navegador atualizado). Em APK antigas, utiliza «⇩ Preview» para uma leitura textual de compatibilidade. Não importa automaticamente o resultado.</p></section>
   <section class="panel"><h2>Registar jogo terminado</h2><form id="ownMatchForm">
    <div class="form-grid">
     <label>Data do jogo<input type="date" name="date" max="${today}" value="${today}" required /></label>
