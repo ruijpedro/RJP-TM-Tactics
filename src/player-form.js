@@ -47,35 +47,67 @@ export function playerFormHistory(matches,playerId){
  }
  return rows.sort((a,b)=>b.date.localeCompare(a.date)||b.matchId.localeCompare(a.matchId));
 }
-/** Alerta se as duas últimas notas associadas a dois jogos distintos forem <5.
- * Isto NÃO prova que o jogador tenha tido duas más prestações consecutivas
- * em todos os jogos: podem faltar classificações de partidas intermédias.
+/** Duas notas <5 desencadeiam análise, mas NÃO são evidência suficiente
+ * de baixo rendimento nos dois últimos jogos realmente disputados.
+ * Sinalizamos resultados da equipa posteriores/entre as notas sem avaliação,
+ * sem presumir sequer que o atleta entrou em campo nessas partidas.
  */
 export function assessPlayerForm(matches,playerId,{threshold=5}={}){
  const rows=playerFormHistory(matches,playerId);
  const lastTwo=rows.slice(0,2);
  const alert=lastTwo.length===2&&lastTwo.every(x=>x.rating<threshold);
  const avg=rows.length?rows.reduce((n,x)=>n+x.rating,0)/rows.length:null;
+ const all=Array.isArray(matches)?matches:[];
+ const betweenAndNewer=lastTwo.length===2?all.filter(m=>{
+  if(!m?.date||!m?.id||lastTwo.some(x=>x.matchId===String(m.id)))return false;
+  // Jogos sem nota na mesma data também impedem afirmar uma sequência.
+  return m.date>=lastTwo[1].date;
+ }):[];
+ const missingKnownStarts=betweenAndNewer.filter(m=>Array.isArray(m.actualStarters)&&m.actualStarters.some(p=>String(p.id)===String(playerId))).length;
+ const gaps=betweenAndNewer.length;
+ const status=!alert?'sem-alerta':gaps>0?'confirmar-registos':'rever-titularidade';
  return {playerId:String(playerId),gamesRated:rows.length,average:avg,
   lastTwo,alert,lowCount:lastTwo.filter(x=>x.rating<threshold).length,
-  caveat:'Alerta com base nas últimas duas notas registadas, não necessariamente nos dois últimos jogos da equipa. É preciso confirmar adversários, minutos e posição.'};
+  gapGames:gaps,missingKnownStarts,status,
+  coverage:gaps>0?'incompleta':'sem-lacunas-no-historico',
+  caveat:gaps>0?
+   'Há jogos posteriores ou intermédios da equipa sem nota deste jogador. Verifica se jogou e importa essas classificações antes de concluir uma sequência de mau rendimento.':
+   'Duas últimas notas registadas abaixo do limiar. Confirma posição, minutos e adversários; o histórico pode não conter todos os jogos da época.'};
 }
 export function recommendRotation(player,roster,{position,limit=3}={}){
  if(!player||!Array.isArray(roster))return {position:null,candidates:[],reason:'Jogador por identificar no plantel.'};
  const natural=parsePositions(player.fp);
  const chosen=position&&POSITIONS.includes(position)?position:(natural[0]||null);
  if(!chosen)return {position:null,candidates:[],reason:'Posição sem dados suficientes.'};
+ const incumbentIndex=rating(player,chosen);
  const candidates=roster.filter(x=>String(x.id)!==String(player.id)&&isPlayerAvailable(x)&&suitability(x,chosen)>=0.65)
-  .map(x=>({id:String(x.id),name:x.name,position:chosen,fit:suitability(x,chosen),index:rating(x,chosen),
-   natural:parsePositions(x.fp).includes(chosen)}))
+  .map(x=>{
+   const index=rating(x,chosen);
+   return {id:String(x.id),name:x.name,position:chosen,fit:suitability(x,chosen),index,
+    indexDifference:index-incumbentIndex,natural:parsePositions(x.fp).includes(chosen)};
+  })
   .sort((a,b)=>b.index-a.index||b.fit-a.fit||a.name.localeCompare(b.name,'pt'))
   .slice(0,Math.max(1,Math.min(5,limit)));
- return {position:chosen,candidates,reason:candidates.length?'Candidatos elegíveis por compatibilidade posicional e índice RJP.':'Sem alternativas disponíveis compatíveis com esta posição.'};
+ return {position:chosen,incumbentIndex,candidates,
+  reason:candidates.length?'Alternativas para comparar por compatibilidade posicional e índice RJP, sem decisão automática.':'Sem alternativas disponíveis compatíveis com esta posição.'};
 }
 export function rotationAlerts(matches,roster,{limit=12}={}){
  if(!Array.isArray(roster))return [];
  return roster.map(p=>({player:p,form:assessPlayerForm(matches,p.id)}))
   .filter(x=>x.form.alert)
-  .sort((a,b)=>a.form.lastTwo[0].date<b.form.lastTwo[0].date?1:-1)
+  .sort((a,b)=>b.form.lastTwo[0].date.localeCompare(a.form.lastTwo[0].date)||a.player.name.localeCompare(b.player.name,'pt'))
   .slice(0,limit);
+}
+
+/** Resumo apenas dos jogadores realmente existentes no plantel importado.
+ * Não insere exemplos, placeholders ou novos atletas no armazenamento.
+ */
+export function formWatchlist(matches,roster){
+ const alerts=rotationAlerts(matches,roster,{limit:160});
+ return {
+  total:alerts.length,
+  review:alerts.filter(x=>x.form.status==='rever-titularidade').length,
+  incomplete:alerts.filter(x=>x.form.status==='confirmar-registos').length,
+  items:alerts
+ };
 }
