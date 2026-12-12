@@ -599,6 +599,7 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
   state.actualElevenMatch=match.id;render();return;
  }
  if(action==='openTMUpcoming'){
+  localStorage.removeItem(TM_CAPTURE_KEY);
   state.tab='adversario';render();openTM('home');return;
  }
  if(action==='importActualElevenTM'){
@@ -706,10 +707,10 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
   const blob=new Blob([JSON.stringify({schema:'rjp-tm-opponent-v2',opponent:db.opponent,rivalRoster:db.rivalRoster,rivalCountry:db.rivalCountry},null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='RJP_TM_Adversario.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);return;
  }
- if(action==='openTMMarket'){openTM('market');return;}
- if(action==='openTM'){openTM();return;}
- if(action==='openTMCalendar'){openTM('home');return;}
- if(action==='openTMRival'){openTM('home');return;}
+ if(action==='openTMMarket'){localStorage.removeItem(TM_CAPTURE_KEY);openTM('market');return;}
+ if(action==='openTM'){localStorage.removeItem(TM_CAPTURE_KEY);openTM();return;}
+ if(action==='openTMCalendar'){localStorage.removeItem(TM_CAPTURE_KEY);openTM('home');return;}
+ if(action==='openTMRival'){localStorage.removeItem(TM_CAPTURE_KEY);openTM('home');return;}
  if(action==='cancelRival'){state.rivalCandidate=null;render();return;}
  if(action==='acceptRival'){
   if(!db.opponent.name){notify('Confirma primeiro o nome do clube adversário.',true);return;}
