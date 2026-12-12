@@ -601,8 +601,6 @@ async function consumeNativeImport(){if(!isNative)return;
   if(payload.kind==='marketPlayer'){
    state.marketDraft=parseMarketProfile(payload);state.investmentEdit='new';state.tab='investir';render();
    notify('Perfil recebido. Confirma posição, atributos e preços antes de guardar.');
-  }else if(payload.kind==='matchDom'&&!pending?.matchId){
-   state.tab='resultados';render();notify('Captura de jogo recebida sem resultado associado. Abre primeiro um jogo guardado e escolhe Importar relatório.',true);
   }else if(pending?.matchId){
    const match=db.matchHistory.find(m=>m.id===pending.matchId);
    if(!match||!db.matchPlans.some(p=>p.id===match.planId))throw Error('O jogo ou plano já não está disponível.');
@@ -611,6 +609,10 @@ async function consumeNativeImport(){if(!isNative)return;
    state.actualElevenSuggestion={...evidence,matchId:match.id};
    state.tab='resultados';render();
    notify(evidence.suggested.length===11?'11 candidatos identificados. Confirma cada titular e exclui suplentes antes de guardar.':'Página analisada ('+(evidence.source==='dom'?'IDs DOM':'texto')+'). Confirma o onze real manualmente.');
+  }else if(payload.kind==='matchDom'||/relat[oó]rio do jogo/i.test(String(payload.text||''))&&/relat[oó]rio dos jogadores/i.test(String(payload.text||''))){
+   state.reportDraft=parseMatchReportCapture(payload,db.club);
+   state.tab='resultados';render();
+   notify('Relatório recolhido. Confirma equipas, data, resultado e formação antes de guardar.');
   }else{
    db.preview=parsePreviewCapture(payload,db.club);state.tab='adversario';persist();render();
    notify('Preview importado. Confirma o adversário antes de prosseguir.');
@@ -631,6 +633,12 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
   const match=db.matchHistory.find(m=>m.id===el.dataset.id);
   if(!match||!db.matchPlans.some(p=>p.id===match.planId)){notify('Associa primeiro um plano pré-jogo ao resultado.',true);return;}
   state.actualElevenMatch=match.id;render();return;
+ }
+ if(action==='discardMatchReport'){state.reportDraft=null;render();notify('Captura descartada. Nenhum resultado foi guardado.');return;}
+ if(action==='openTMReport'){
+  if(!isNative){notify('Importação direta disponível na APK. Na WebApp regista o jogo manualmente.',true);return;}
+  if(!confirm('No navegador TM, abre a partida concluída → Relatório do Jogo. Toca em «⇩ Jogo» (APK nova) ou «⇩ Preview» (APK antiga). A app pedirá confirmação dos dados. Continuar?'))return;
+  localStorage.removeItem(TM_CAPTURE_KEY);openTM('home');return;
  }
  if(action==='openTMUpcoming'){
   localStorage.removeItem(TM_CAPTURE_KEY);
@@ -800,6 +808,35 @@ function onChange(e){
  if(e.target.id==='devPosition'){state.devPosition=e.target.value;render();return;}
  if(e.target.id==='formationChoice'){state.formation=e.target.value;render();}if(e.target.id==='roleChoice'){state.position=e.target.value;state.compareA=null;state.compareB=null;render();}if(e.target.id==='compareA'||e.target.id==='compareB'){state[e.target.id]=e.target.value;render();}}
 function onSubmit(e){
+ if(e.target.id==='matchReportForm'){
+  e.preventDefault();
+  const draft=state.reportDraft;
+  if(!draft){notify('Não existe um relatório pendente.',true);return;}
+  try{
+   const data=Object.fromEntries(new FormData(e.target).entries());
+   if(!['casa','fora'].includes(data.venue))throw Error('Confirma se jogaste em casa ou fora.');
+   const scoreHome=Number(data.homeGoals),scoreAway=Number(data.awayGoals);
+   if(!Number.isInteger(scoreHome)||!Number.isInteger(scoreAway)||scoreHome<0||scoreAway<0||scoreHome>30||scoreAway>30)
+    throw Error('Resultado inválido.');
+   if(!data.date||!data.opponent||!data.formation)throw Error('Confirma data, adversário e formação usada.');
+   if(db.matchHistory.some(m=>m.date===data.date&&m.opponent.trim().toLocaleLowerCase('pt-PT')===data.opponent.trim().toLocaleLowerCase('pt-PT')))
+    throw Error('Este adversário já tem um resultado guardado nesta data. Revê o histórico para não duplicar o jogo.');
+   if(data.planId){
+    const plan=db.matchPlans.find(x=>x.id===data.planId);
+    if(!plan||plan.matchDate!==data.date)throw Error('O plano escolhido não corresponde à data do jogo.');
+    if(db.matchHistory.some(m=>m.planId===data.planId))throw Error('Este plano já foi utilizado noutro resultado.');
+   }
+   const raw={id:'own-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),
+    date:data.date,opponent:data.opponent,formation:data.formation,venue:data.venue,
+    opponentLevel:'desconhecido',gf:data.venue==='casa'?scoreHome:scoreAway,
+    ga:data.venue==='casa'?scoreAway:scoreHome,planId:data.planId||'',
+    notes:data.notes||'',reportEvidence:sanitizeMatchReportEvidence(draft)};
+   const match=normalizeOwnMatch(raw);
+   db.matchHistory=sanitizeOwnMatches([match,...db.matchHistory]);
+   state.reportDraft=null;persist();render();notify('Resultado do relatório confirmado e guardado.');
+  }catch(error){notify(error.message,true);}
+  return;
+ }
  if(e.target.id==='actualElevenForm'){
   e.preventDefault();
   const match=db.matchHistory.find(m=>m.id===state.actualElevenMatch);
