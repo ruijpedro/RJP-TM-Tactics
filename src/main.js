@@ -16,7 +16,7 @@ import {normalizeOwnMatch,sanitizeOwnMatches,ownMatchSummary,normalizeActualStar
 import {createMatchPlan,sanitizeMatchPlans,evaluateMatchPlans} from './match-plan.js';
 import {matchPageLineupCandidates} from './tm-match-capture.js';
 import {parseMatchReportCapture,parsePastedMatchReport,sanitizeMatchReportEvidence} from './tm-match-report.js';
-import {normalizePlayerMatchRating,sanitizePlayerMatchRatings,rotationAlerts,recommendRotation,playerFormHistory} from './player-form.js';
+import {normalizePlayerMatchRating,sanitizePlayerMatchRatings,rotationAlerts,recommendRotation,playerFormHistory,formWatchlist} from './player-form.js';
 const STORAGE='rjp_tm_tactics_v1';
 const TM_CAPTURE_KEY='rjp_tm_tactics_tm_capture_pending';
 const TMBridge=registerPlugin('TMBridge');
@@ -67,6 +67,17 @@ function render(){
  bindOpponentFile();
 }
 function badge(n){return `<span class="value ${capScore(n)}">${num(n)}</span>`;}
+/** Avisos discretos na Análise; apenas jogadores presentes no plantel atual. */
+function renderFormWatchlist(){
+ const summary=formWatchlist(db.matchHistory,db.players);
+ if(!summary.total)return '';
+ const snippets=summary.items.slice(0,3).map(({player,form})=>
+  `<div class="form-watch-row"><b>${safe(player.name)}</b><small>${form.lastTwo.map(x=>num(x.rating)+'/10').join(' · ')}</small><small>${form.status==='confirmar-registos'?'Faltam classificações; rever dados':'Rever opção de titularidade'}</small></div>`).join('');
+ return `<section class="panel form-watch-panel"><div class="section-head"><div><h2>📉 Acompanhamento do plantel</h2><p>${summary.total} jogadores com duas notas registadas abaixo de 5,0.</p></div><button class="btn" data-tab="resultados">Analisar notas →</button></div>
+  ${snippets}
+  <p class="tiny">${summary.review} para rever opções · ${summary.incomplete} com lacunas de registo. São alertas de observação, não alterações ao onze nem decisões automáticas.</p>
+ </section>`;
+}
 function renderAnalysis(selected,all){
  if(!selected)return `<section class="panel"><h1>Não foi possível formar onze elegível</h1><p>Para calcular o melhor onze precisas de, pelo menos, 11 jogadores disponíveis, incluindo um guarda-redes e posições compatíveis.</p><button class="btn primary" data-tab="importar">Importar plantel</button><button class="btn" data-tab="plantel">Rever jogadores</button><button class="btn primary" data-action="newTactic">Criar tática personalizada</button><button class="btn" data-tab="resultados">Resultados dos jogos</button></section>`;
  const bench=selected.bench||[];
@@ -75,6 +86,7 @@ function renderAnalysis(selected,all){
  const availability=availabilitySummary(db.players);
  return `
  ${unknown?`<section class="panel quota-alert"><b>⚠ Nacionalidades por confirmar: ${unknown}</b><p>As recomendações são provisórias até completares a nacionalidade ou a classificação de cada jogador no separador Plantel. Não consideramos os desconhecidos como estrangeiros nesta simulação.</p><button class="btn" data-tab="plantel">Classificar jogadores →</button></section>`:''}
+ ${renderFormWatchlist()}
  <section class="hero"><div class="eyebrow">MOTOR DE DECISÃO · NÃO OFICIAL TM</div><h1>O teu melhor <span>onze</span></h1><p>Comparação de ${all.length} formações, com atribuição global dos jogadores a cada posição.</p><div class="hero-stats"><div><small>Formação recomendada</small><strong>${safe(all[0].name)}</strong></div><div><small>Índice da formação</small><strong>${num(all[0].average)} <sup>/100</sup></strong></div><div><small>Disponíveis</small><strong>${availability.available}</strong></div></div><p class='tiny'>Plantel ${availability.total} · indisponíveis: ${availability.lesionado} por lesão, ${availability.suspenso} por suspensão, ${availability.excluido} excluídos. A contagem segue a mesma regra do onze.</p></section>
  <section class="panel"><div class="section-head"><div><h2>Onze ideal</h2><p>Otimização por qualidade, adaptação, rotina, condição e limite de estrangeiros</p></div></div>
   <label class="form-label" for="formationChoice">Formação a analisar</label><select id="formationChoice" class="select"><option value="auto" ${state.formation==='auto'?'selected':''}>✨ Melhor formação automática</option>${all.map(a=>`<option value="${safe(a.name)}" ${state.formation===a.name?'selected':''}>${safe(a.name)} · ${num(a.average)}</option>`).join('')}</select><div class="row-buttons tactics-cta"><button class="btn primary" data-action="newTactic">＋ Criar tática livre</button><button class="btn" data-tab="taticas">Gerir táticas guardadas</button></div>
@@ -151,7 +163,8 @@ function renderPregamePlan(selected){
 }
 /** Avaliações individuais por jogo: notas reais TM/10, não índices RJP/100. */
 function renderPlayerFormEvolution(){
- const alerts=rotationAlerts(db.matchHistory,db.players);
+ const watch=formWatchlist(db.matchHistory,db.players);
+ const alerts=watch.items.slice(0,12);
  const inspected=db.players.find(p=>String(p.id)===state.formPlayerId)||db.players[0]||null;
  const individual=inspected?playerFormHistory(db.matchHistory,inspected.id):[];
  const evidenceMatches=db.matchHistory.filter(m=>m.reportEvidence?.ratings?.length);
@@ -166,17 +179,22 @@ function renderPlayerFormEvolution(){
   const rotation=recommendRotation(player,db.players);
   return `<div class="form-alert-entry">
    <div><b>${safe(player.name)}</b><small>${form.lastTwo.map(x=>`${safe(x.date)}: ${num(x.rating)}/10`).join(' · ')}</small><small>Duas últimas classificações registadas abaixo de 5,0.</small></div>
-   <div><strong>Rever titularidade</strong><small>Posição considerada: ${safe(rotation.position||'sem posição')}</small>
-    ${rotation.candidates.length?`<small>Alternativas a avaliar: ${rotation.candidates.map(c=>`${safe(c.name)} (${num(c.index)}/100)`).join(' · ')}</small>`:`<small>${safe(rotation.reason)}</small>`}
+   <div><strong>${form.status==='confirmar-registos'?'Confirmar avaliações em falta':'Rever titularidade'}</strong>
+    <small>Posição analisada: ${safe(rotation.position||'sem posição')}</small>
+    ${form.gapGames?`<small>⚠ Existem ${form.gapGames} jogos da equipa entre as notas ou posteriores sem classificação deste jogador.${form.missingKnownStarts?' Em '+form.missingKnownStarts+' há confirmação de titularidade sem nota.':''}</small>`:''}
+    ${form.status==='rever-titularidade'&&rotation.candidates.length?
+     `<small>Opções para comparar: ${rotation.candidates.map(c=>`${safe(c.name)} (${num(c.index)}/100, ${c.indexDifference>=0?'+':''}${num(c.indexDifference)} face ao titular no índice RJP)`).join(' · ')}</small>`
+     :`<small>${safe(form.status==='confirmar-registos'?'Regista as avaliações em falta antes de propor alterações.':rotation.reason)}</small>`}
    </div>
-   ${rotation.candidates.length?`<button type="button" class="btn tinybtn" data-action="compareLowForm" data-playerid="${safe(player.id)}" data-candidateid="${safe(rotation.candidates[0].id)}" data-position="${safe(rotation.position)}">Comparar com ${safe(rotation.candidates[0].name)}</button>`:''}
-   <p class="tiny">Recomendação de rotação, não substituição automática. Confirma posição utilizada, minutos, adversários e condição física. Notas TM e índices RJP são escalas diferentes.</p>
+   ${form.status==='rever-titularidade'&&rotation.candidates.length?
+    `<button type="button" class="btn tinybtn" data-action="compareLowForm" data-playerid="${safe(player.id)}" data-candidateid="${safe(rotation.candidates[0].id)}" data-position="${safe(rotation.position)}">Comparar com ${safe(rotation.candidates[0].name)}</button>`:''}
+   <p class="tiny">${safe(form.caveat)} Nenhuma nota do TM determina automaticamente a exclusão do atleta. Os índices RJP (0–100) têm escala diferente das notas TM (0–10).</p>
   </div>`;
  }).join('');
  const latest=recent.map(({match,r})=>`<div class="match-stat"><div><b>${safe(r.playerName)}</b><small>${safe(match.date)} · ${safe(match.opponent)} · ${r.origin==='tm-confirmado'?'captura TM, jogador confirmado':r.origin==='texto-confirmado'?'texto colado, jogador confirmado':'introduzida manualmente'}</small></div><div class="match-result"><b>${num(r.rating)}/10</b><button type="button" class="btn danger tinybtn" data-action="deletePlayerRating" data-id="${safe(match.id)}" data-playerid="${safe(r.playerId)}">Apagar nota</button></div></div>`).join('');
  return `<section class="panel" id="player-form-section"><div class="section-head"><div><h2>📈 Evolução dos jogadores</h2><p>Guarda as notas de cada partida e recebe alertas de rotação.</p></div></div>
   ${alertsHtml||'<p class="muted">Sem alertas confirmados: são necessárias duas notas registadas, de jogos diferentes, ambas abaixo de 5,0.</p>'}
-  <p class="tiny">A análise usa apenas classificações confirmadas por ti. A ausência de notas de partidas intermédias impede concluir que estes foram necessariamente os dois últimos jogos do jogador.</p>
+  <p class="tiny">Alertas baseados exclusivamente nos atletas importados no teu plantel. Se houver partidas posteriores ou intermédias sem classificação, a prioridade é completar o histórico — não propor substituições.</p>
   ${hasData?`<form id="matchRatingForm"><div class="form-grid">
     <label>Jogo<select name="matchId" required>${matchOptions}</select></label>
     <label>Jogador<select name="playerId" required>${playerOptions}</select></label>
