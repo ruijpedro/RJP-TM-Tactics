@@ -86,3 +86,13 @@ test('interface apresenta o editor, exige confirmação e preserva os titulares 
  assert.match(code,/data-action="editActualEleven"/);
  assert.match(code,/db\.matchHistory=sanitizeOwnMatches/);
 });
+
+test('captura assistida reutiliza navegador TM sem confirmar automaticamente os titulares',()=>{
+ const source=fs.readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+ assert.match(source,/TM_CAPTURE_KEY/);
+ assert.match(source,/importActualElevenTM/);
+ assert.match(source,/matchPageLineupCandidates\(/);
+ assert.match(source,/actualElevenSuggestion/);
+ assert.match(source,/importActualElevenTM[\s\S]*?openTM\('home'\)/);
+ assert.match(source,/data-action="openTMUpcoming"/);
+});
