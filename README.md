@@ -1,3 +1,12 @@
+## V1.10.9 — Importação do relatório final do jogo TM (12/12/2026)
+
+- O ecrã **Avaliação pós-jogo** dispõe de **Importar relatório do Trophy Manager**. A captura voluntária pode ser feita em **⇩ Jogo** no navegador integrado atualizado (APK 1.10.8 ou posterior) ou por leitura textual **⇩ Preview** nas APK anteriores.
+- Reconhece conservadoramente relatórios finalizados (marcadores «Relatório do Jogo» e «Relatório dos Jogadores»), resultado casa/fora, data do pontapé de saída, posse, remates e cartões, quando legíveis na página. Eventos e classificações são guardados apenas como indícios de texto sem atribuição automática a uma equipa.
+- Mostra um **formulário obrigatório de revisão**. O treinador confirma adversário, data, local, resultado e formação realmente utilizada antes de guardar. Os 11 titulares continuam a exigir confirmação específica.
+- Quando já existe resultado na mesma data e contra o mesmo adversário, pede autorização para anexar o relatório e atualizar os dados, preservando o plano e o onze previamente confirmado. Nunca duplica automaticamente o jogo.
+- Evidência limitada do relatório guardada localmente e exportada nos backups existentes; preserva o `appId` Android, a chave de armazenamento e restantes funcionalidades.
+- Captura não autenticada pelo utilizador, relatório de jogo em direto ou informações ambíguas não criam um resultado automaticamente. O novo botão nativo «⇩ Jogo» depende da instalação de uma APK com o módulo Android atualizado.
+
 ## V1.10.8 — Captura DOM de jogo TM na APK (12/12/2026)
 
 - No navegador Android integrado, novo botão **⇩ Jogo** para capturar, mediante ação explícita, os IDs de jogador presentes em elementos da página oficial TM e marcadores DOM limitados.

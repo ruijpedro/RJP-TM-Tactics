@@ -121,3 +121,21 @@ test('resultados antigos e registos incompletos não se perdem ao adicionar onze
  assert.equal(updated.actualStarters.length,11);
  assert.deepEqual(sanitizeOwnMatches([updated],{today:'2026-12-12'})[0].actualStarters,complete);
 });
+
+test('o relatório importado sobrevive ao saneamento do histórico sem alterar o onze',()=>{
+ const actual=Array.from({length:11},(_,i)=>({id:'m'+i,name:'Titular '+i}));
+ const source={...base,actualStarters:actual,reportEvidence:{
+  sourceUrl:'https://trophymanager.com/matches/987',
+  homeTeam:'Meu clube',awayTeam:'Rival',
+  stats:{shots:{home:8,away:4}},events:['51’ Golo'],ratings:[{name:'T. Abreu',rating:8.4}]
+ }};
+ const result=normalizeOwnMatch(source,{today:'2026-12-12'});
+ assert.equal(result.reportEvidence.stats.shots.home,8);
+ assert.equal(result.reportEvidence.ratings[0].rating,8.4);
+ assert.equal(result.actualStarters.length,11);
+ assert.equal(sanitizeOwnMatches([result],{today:'2026-12-12'})[0].reportEvidence.events.length,1);
+});
+test('não guarda evidência de fontes alheias ao TM',()=>{
+ const value=normalizeOwnMatch({...base,reportEvidence:{sourceUrl:'https://example.org/',stats:{shots:{home:8,away:4}}}},{today:'2026-12-12'});
+ assert.equal(value.reportEvidence,null);
+});
