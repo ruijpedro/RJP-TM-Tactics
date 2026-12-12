@@ -1,3 +1,15 @@
+## V1.10.13 — Importar efetivamente Pré-jogo e Pós-jogo (12/12/2026)
+
+- Dois botões explícitos no separador **Importar TM**: «⇩ Importar Pré-jogo do TM» e «⇩ Importar Pós-jogo do TM».
+- Na APK Android, o botão abre o navegador integrado na sessão do TM. O utilizador navega até à página pretendida e toca no botão de captura da página, que **recolhe texto visível e referências DOM**. A captura regressa automaticamente à RJP para revisão. Não é uma ligação decorativa nem depende de copiar e colar quando os dados estão acessíveis no WebView.
+- O fluxo conserva a **intenção pré/pós-jogo** antes de abrir o TM. Uma página de Preview nunca é classificada como relatório final; um marcador ao vivo ou página genérica não é aceite como jogo terminado. Em caso de texto ambíguo, a aplicação dá erro em vez de guardar uma importação falsa.
+- **APK com módulo nativo 1.10.13:** no navegador aparece o botão em destaque «⇩ IMPORTAR PRÉ-JOGO» ou «⇩ IMPORTAR PÓS-JOGO», conforme o fluxo. A recolha só ocorre depois de o utilizador abrir a página e tocar no botão.
+- **APK anterior compatível por OTA:** os novos botões da WebApp usam o navegador TM já existente; ao chegar à página, utiliza «⇩ Preview» ou «⇩ Jogo» conforme disponível. O código de OTA encaminha a captura pelo tipo pedido e valida os marcadores.
+- Em Pré-jogo são recolhidos dados identificáveis do Preview para confirmar adversário, data e local, quando apresentados no TM. Em Pós-jogo, o relatório final é recolhido para confirmação de equipas, resultado, formação e estatísticas legíveis. Eventos/ratings ambíguos não são gravados como factos automaticamente.
+- **Não é possível ler a sessão privada do Edge a partir da WebApp, nem obter dados autenticados sem abrir uma sessão própria no navegador integrado.** Não inclui um scraper em segundo plano ou alterações de equipas no TM.
+- **Limitação de validação:** foram usados testes de fixtures sintéticas e compilação do código; a captura com o HTML autenticado real do TM precisa de ensaio na sessão do utilizador. Não prometer campos que a página não exponha.
+- Mantém `pt.rjp.tmtactics`, `rjp_tm_tactics_v1`, dados do plantel, históricos, táticas, backup e compatibilidade OTA. Não reinstalar uma APK assinada por uma chave diferente da instalação existente.
+
 ## V1.10.12 — Alertas de rendimento rigorosos, apenas para jogadores reais (12/12/2026)
 
 - Os alertas continuam exclusivamente dependentes dos **IDs dos jogadores existentes no plantel importado**. Os nomes fictícios de teste não existem na aplicação nem podem ser acrescentados por este módulo.
