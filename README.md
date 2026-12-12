@@ -1,3 +1,14 @@
+## V1.10.14 — Diagnóstico de importação real e proteção contra dados incompletos (12/12/2026)
+
+- Os botões de Pré-jogo e Pós-jogo continuam a abrir o navegador TM e a importar a página após o toque voluntário de captura.
+- Novo aviso no separador **Importar TM** para cada tentativa: **Aguardar captura / Página capturada / Página recebida parcialmente / Importação não concluída**, com opção de cancelar ou repetir a captura.
+- Após regressar do navegador, a app apresenta o título da página, caminho do URL oficial (sem parâmetros nem hash) e quantidade de texto extraído. **Não guarda nem envia credenciais, cookies, HTML ou texto da página no diagnóstico.**
+- Quando uma antevisão não permite identificar inequivocamente o adversário, o conteúdo parcial é apresentado para confirmação manual; nunca é guardado como adversário confirmado sem o utilizador validar.
+- No relatório final, o motor identifica que campos foram efetivamente lidos (resultado, equipas, data, local) e assinala os que faltam. A submissão continua a exigir confirmação, incluindo formação e resultado.
+- Corrigida a possibilidade de **leituras concorrentes** do TM pelos eventos de regresso à aplicação. O pedido de importação é conservado no máximo 60 minutos e recusado quando expirado.
+- Mantém o mesmo armazenamento, appId, histórico, plantel, táticas, mecanismos OTA e suporte às APK antigas com ⇩ Preview/⇩ Jogo.
+- **Testes automáticos são provas do código e das fixtures, não do HTML autenticado real do Trophy Manager.** A confirmação no telemóvel continua a ser necessária. Sem assinatura persistente original, não reinstalar uma APK compilada com chave temporária.
+
 ## V1.10.13 — Importar efetivamente Pré-jogo e Pós-jogo (12/12/2026)
 
 - Dois botões explícitos no separador **Importar TM**: «⇩ Importar Pré-jogo do TM» e «⇩ Importar Pós-jogo do TM».

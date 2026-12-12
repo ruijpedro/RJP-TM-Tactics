@@ -132,3 +132,10 @@
 .form-watch-row b{min-width:120px;flex:1 1 155px}
 .form-watch-row small{color:var(--muted);font-size:12px;flex:1 1 115px}
 @media(max-width:540px){.form-watch-row{gap:4px 8px}}
+
+/* V1.10.14 — estado duradouro da importação TM e diagnóstico sem dados sensíveis. */
+.tm-import-notice{margin:12px 0 0;padding:12px 14px;border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:11px;background:rgba(255,255,255,.025)}
+.tm-import-notice strong{display:block;font-size:13px}
+.tm-import-notice p{margin:7px 0;line-height:1.55;font-size:12px;overflow-wrap:anywhere}
+.tm-import-notice .row-buttons{margin-top:9px}
+.tm-import-failed{border-left-color:#d6a64b}
