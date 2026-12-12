@@ -830,21 +830,23 @@ function onSubmit(e){
    if(!Number.isInteger(scoreHome)||!Number.isInteger(scoreAway)||scoreHome<0||scoreAway<0||scoreHome>30||scoreAway>30)
     throw Error('Resultado inválido.');
    if(!data.date||!data.opponent||!data.formation)throw Error('Confirma data, adversário e formação usada.');
-   if(db.matchHistory.some(m=>m.date===data.date&&m.opponent.trim().toLocaleLowerCase('pt-PT')===data.opponent.trim().toLocaleLowerCase('pt-PT')))
-    throw Error('Este adversário já tem um resultado guardado nesta data. Revê o histórico para não duplicar o jogo.');
-   if(data.planId){
-    const plan=db.matchPlans.find(x=>x.id===data.planId);
+   const nameKey=value=>String(value||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-PT').replace(/\s+/g,' ');
+   const existing=db.matchHistory.find(m=>m.date===data.date&&nameKey(m.opponent)===nameKey(data.opponent));
+   if(existing&&!confirm('Já existe um jogo com este adversário nesta data. Atualizar o resultado e anexar o relatório, preservando o onze confirmado e o plano original?'))return;
+   const selectedPlan=data.planId||existing?.planId||'';
+   if(selectedPlan){
+    const plan=db.matchPlans.find(x=>x.id===selectedPlan);
     if(!plan||plan.matchDate!==data.date)throw Error('O plano escolhido não corresponde à data do jogo.');
-    if(db.matchHistory.some(m=>m.planId===data.planId))throw Error('Este plano já foi utilizado noutro resultado.');
+    if(db.matchHistory.some(m=>m.id!==existing?.id&&m.planId===selectedPlan))throw Error('Este plano já foi utilizado noutro resultado.');
    }
-   const raw={id:'own-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),
+   const raw={...(existing||{}),id:existing?.id||'own-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),
     date:data.date,opponent:data.opponent,formation:data.formation,venue:data.venue,
-    opponentLevel:'desconhecido',gf:data.venue==='casa'?scoreHome:scoreAway,
-    ga:data.venue==='casa'?scoreAway:scoreHome,planId:data.planId||'',
-    notes:data.notes||'',reportEvidence:sanitizeMatchReportEvidence(draft)};
+    opponentLevel:existing?.opponentLevel||'desconhecido',gf:data.venue==='casa'?scoreHome:scoreAway,
+    ga:data.venue==='casa'?scoreAway:scoreHome,planId:selectedPlan,
+    notes:data.notes||existing?.notes||'',reportEvidence:sanitizeMatchReportEvidence(draft)};
    const match=normalizeOwnMatch(raw);
-   db.matchHistory=sanitizeOwnMatches([match,...db.matchHistory]);
-   state.reportDraft=null;persist();render();notify('Resultado do relatório confirmado e guardado.');
+   db.matchHistory=sanitizeOwnMatches([match,...db.matchHistory.filter(m=>m.id!==match.id)]);
+   state.reportDraft=null;persist();render();notify(existing?'Relatório anexado ao jogo existente.':'Resultado do relatório confirmado e guardado.');
   }catch(error){notify(error.message,true);}
   return;
  }
