@@ -1,7 +1,7 @@
 name: Validate OTA and Android
 on:
   push:
-    branches: [feature/scouting-plantel-v1, feature/tm-tactics-1.10.3-quality, feature/match-review-1.10.4, feature/match-context-1.10.5, feature/actual-eleven-1.10.7, feature/match-dom-capture-1.10.8, feature/match-report-1.10.9]
+    branches: [feature/scouting-plantel-v1, feature/tm-tactics-1.10.3-quality, feature/match-review-1.10.4, feature/match-context-1.10.5, feature/actual-eleven-1.10.7, feature/match-dom-capture-1.10.8, feature/match-report-1.10.9, feature/manual-report-and-signing-diagnostics-1.10.10]
   pull_request:
     branches: [main, feature/scouting-plantel-v1]
   workflow_dispatch:
