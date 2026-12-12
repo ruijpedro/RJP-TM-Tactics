@@ -1,3 +1,12 @@
+## V1.10.5 — Comparação contextual de resultados (12/12/2026)
+
+- Acrescenta classificação **manual e subjetiva da força do adversário** (mais forte, força semelhante, mais fraco, desconhecido), editável no histórico.
+- Filtra os resultados das formações pelo local e pela classificação do adversário, sem misturar subconjuntos.
+- Exibe diferença histórica de pontos por jogo entre duas formações com pelo menos cinco jogos em cada subconjunto escolhido; não afirma causalidade nem previsão de vitórias.
+- Aceita formações históricas digitadas livremente, mesmo que não estejam entre as formações atuais.
+- Mantém compatibilidade com os backups 1.10.4 e anteriores: classificações ausentes ficam como «Por classificar».
+- Conserva a chave de armazenamento `rjp_tm_tactics_v1` e o mesmo `appId` Android. Os pesos do motor tático **não foram alterados**.
+
 ## V1.10.4 — Registo e avaliação de jogos reais (12/12/2026)
 
 - Novo acesso **Análise → Avaliação pós-jogo**, sem acrescentar botões à barra inferior já preenchida.
