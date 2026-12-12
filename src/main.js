@@ -12,6 +12,7 @@ import {predictRival,compareWithRival,rivalGamePlan} from './rival.js';
 import {playerSnapshot,mergeSnapshot,snapshotsFor,progressionReport,sanitizeHistory} from './progression.js';
 import {investmentCandidate,investmentAnalysis,sanitizeInvestmentList} from './investment.js';
 import {candidateSquadImpact} from './scouting.js';
+import {normalizeOwnMatch,sanitizeOwnMatches,ownMatchSummary} from './match-review.js';
 const STORAGE='rjp_tm_tactics_v1';
 const TMBridge=registerPlugin('TMBridge');
 let db;
@@ -29,6 +30,8 @@ if(!Array.isArray(db.progressHistory))db.progressHistory=[];
 db.progressHistory=sanitizeHistory(db.progressHistory,new Set(db.players.map(p=>p.id)));
 if(!Array.isArray(db.investments))db.investments=[];
 db.investments=sanitizeInvestmentList(db.investments);
+if(!Array.isArray(db.matchHistory))db.matchHistory=[];
+db.matchHistory=sanitizeOwnMatches(db.matchHistory);
 const state={rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null};
 const $=id=>document.getElementById(id);
 const isNative=Capacitor.isNativePlatform();
@@ -45,7 +48,7 @@ function render(){
  <header class="topbar"><div class="brand"><img src="./icons/icon.svg" alt=""/><div><strong>RJP TM <em>TACTICS</em></strong><small>ASSISTENTE DE TREINADOR · V${safe(APP_VERSION)}</small></div></div><button class="top-action" id="otaCheck" title="Verificar atualização">↻ Atualizar</button><button class="top-action" data-action="openTM" title="Abrir Trophy Manager">↗ <span>Jogar TM</span></button></header>
  <main class="main">
   <section class="topnote ${db.demo?'demo':'real'}"><span class="dot"></span>${db.demo?'MODO DEMONSTRAÇÃO — 23 jogadores fictícios':safe(db.club||'PLANTEL IMPORTADO')+' · '+db.players.length+' jogadores'}<span class="small">${db.demo?'Importa o teu plantel real para obter recomendações úteis.':db.updated?'Atualizado '+new Date(db.updated).toLocaleString('pt-PT'):''}</span></section>
-  ${state.tab==='analise'?renderAnalysis(selection,result):state.tab==='plantel'?renderSquad():state.tab==='comparar'?renderCompare():state.tab==='taticas'?renderTactics():state.tab==='desenvolver'?renderDevelopment():state.tab==='adversario'?renderOpponent(result):state.tab==='investir'?renderInvestments():state.tab==='importar'?renderImport():renderSettings()}
+  ${state.tab==='analise'?renderAnalysis(selection,result):state.tab==='plantel'?renderSquad():state.tab==='comparar'?renderCompare():state.tab==='taticas'?renderTactics():state.tab==='desenvolver'?renderDevelopment():state.tab==='adversario'?renderOpponent(result):state.tab==='resultados'?renderOwnMatches(result):state.tab==='investir'?renderInvestments():state.tab==='importar'?renderImport():renderSettings()}
  </main>
  <nav class="bottom-nav" aria-label="Menu"><button class="${state.tab==='analise'?'active':''}" data-tab="analise"><b>▦</b>Análise</button><button class="${state.tab==='plantel'?'active':''}" data-tab="plantel"><b>♟</b>Plantel</button><button class="${state.tab==='comparar'?'active':''}" data-tab="comparar"><b>⇄</b>Comparar</button><button class="${state.tab==='taticas'?'active':''}" data-tab="taticas"><b>▤</b>Táticas</button><button class="${state.tab==='desenvolver'?'active':''}" data-tab="desenvolver"><b>↗</b>Treino +</button><button class="${state.tab==='investir'?'active':''}" data-tab="investir"><b>€</b>Mercado</button><button class="${state.tab==='adversario'?'active':''}" data-tab="adversario"><b>◉</b>Adversário</button><button class="${state.tab==='importar'?'active':''}" data-tab="importar"><b>⇩</b>Importar</button><button class="${state.tab==='definicoes'?'active':''}" data-tab="definicoes"><b>⚙</b>Opções</button></nav>
  <div id="toast" class="toast hidden" role="status"></div>
@@ -57,7 +60,7 @@ function render(){
 }
 function badge(n){return `<span class="value ${capScore(n)}">${num(n)}</span>`;}
 function renderAnalysis(selected,all){
- if(!selected)return `<section class="panel"><h1>Não foi possível formar onze elegível</h1><p>Para calcular o melhor onze precisas de, pelo menos, 11 jogadores disponíveis, incluindo um guarda-redes e posições compatíveis.</p><button class="btn primary" data-tab="importar">Importar plantel</button><button class="btn" data-tab="plantel">Rever jogadores</button><button class="btn primary" data-action="newTactic">Criar tática personalizada</button></section>`;
+ if(!selected)return `<section class="panel"><h1>Não foi possível formar onze elegível</h1><p>Para calcular o melhor onze precisas de, pelo menos, 11 jogadores disponíveis, incluindo um guarda-redes e posições compatíveis.</p><button class="btn primary" data-tab="importar">Importar plantel</button><button class="btn" data-tab="plantel">Rever jogadores</button><button class="btn primary" data-action="newTactic">Criar tática personalizada</button><button class="btn" data-tab="resultados">Resultados dos jogos</button></section>`;
  const bench=selected.bench||[];
  const unknown=db.players.filter(p=>foreignStatus(p,db.clubCountry)===null).length;
  const advice=styleAdvice(selected);
@@ -79,7 +82,7 @@ function renderAnalysis(selected,all){
   ${selected.gaps.length?`<p>Posições com maior margem de melhoria:</p><div class="issue-list">${selected.gaps.map(s=>`<div class="issue"><span>⚠ ${safe(s.position)}</span><div><strong>${safe(s.player.name)}</strong><small>Índice ${num(s.score)} · adequação ${Math.round(suitability(s.player,s.position)*100)}%</small></div></div>`).join('')}</div>`:'<p>Não se destacam posições abaixo do limiar indicativo de 55 pontos com esta formação.</p>'}
   <h3>Possíveis mudanças de posição</h3>
   ${renderChangeSummary()}
-  <button class="btn" data-tab="comparar">Comparar jogadores e posições →</button><button class="btn primary" data-tab="adversario">◉ Analisar próximo adversário →</button>
+  <button class="btn" data-tab="comparar">Comparar jogadores e posições →</button><button class="btn primary" data-tab="adversario">◉ Analisar próximo adversário →</button><button class="btn" data-tab="resultados">📊 Avaliação pós-jogo →</button>
   <h3>Banco proposto (até 5 jogadores)</h3><div class="bench">${bench.map(s=>`<button class="mini-player" data-player="${safe(s.player.id)}"><span>${safe(s.player.name)}</span><small>${safe(s.position)} · ${foreignStatus(s.player,db.clubCountry)===true?"Estrangeiro":"Nacional / por confirmar"}</small></button>`).join('')||'<span>Sem suplentes disponíveis.</span>'}</div>
  </section>`;
 }
@@ -124,6 +127,39 @@ function renderSquad(){
  const rank=rankByPosition(db.players,state.position);
  return `<section class="panel"><div class="section-head"><div><h1>Plantel</h1><p>${db.players.length} jogadores · ordenação por posição</p></div><button class="btn tinybtn" data-action="add">+ Jogador</button></div><label for="roleChoice" class="form-label">Classificar jogadores para:</label><select class="select" id="roleChoice">${POSITIONS.map(p=>`<option value="${p}" ${state.position===p?'selected':''}>${p}</option>`).join('')}</select><div class="player-list">${rank.map((x,i)=>`<button class="player-row" data-player="${safe(x.player.id)}"><span class="row-num">${i+1}</span><div class="player-col"><b>${safe(x.player.name)}</b><small>${safe(x.player.fp)} · ${x.player.age||'?'} anos · ${foreignStatus(x.player,db.clubCountry)===true?"🌍 Estrangeiro":foreignStatus(x.player,db.clubCountry)===false?"Nacional":"⚠ País por confirmar"} · rotina ${x.player.routine}${unavailableReason(x.player)==='lesionado'?' · lesionado':''}</small></div><div class="player-score">${badge(x.score)}<small>adequação ${Math.round(x.adapt*100)}%</small></div></button>`).join('')}</div></section>`;
 }
+/** Jogos da própria equipa, independentes do observador de adversários. */
+function renderOwnMatches(formations){
+ const summary=ownMatchSummary(db.matchHistory);
+ const today=new Date().toISOString().slice(0,10);
+ const options=Object.keys(combinedFormations(db.formations));
+ const first=formations?.[0]?.name||options[0]||'4-3-3';
+ const value=n=>n==null?'—':num(n);
+ const rows=summary.formations.map(r=>`<div class="match-stat"><div><b>${safe(r.formation)}</b><small>${r.games} jogos · ${r.wins}V / ${r.draws}E / ${r.losses}D${r.sampleSufficient?'':' · amostra curta'}</small></div><div><b>${value(r.ppg)} pts/jogo</b><small>Saldo ${r.goalsDifference>0?'+':''}${r.goalsDifference} · ${value(r.gdPerGame)} golos/jogo</small></div></div>`).join('');
+ const history=db.matchHistory.map(m=>`<div class="match-stat"><div><b>${safe(m.date)} · ${safe(m.opponent)}</b><small>${safe(m.formation)} · ${safe(m.venue)} · ${m.gf>m.ga?'Vitória':m.gf===m.ga?'Empate':'Derrota'}</small>${m.notes?`<small>${safe(m.notes)}</small>`:''}</div><div class="match-result"><b>${m.gf}–${m.ga}</b><button type="button" class="btn danger tinybtn" data-action="deleteOwnMatch" data-id="${safe(m.id)}">Apagar</button></div></div>`).join('');
+ return `<section class="panel"><div class="section-head"><div><h1>Resultados reais</h1><p>Histórico da tua equipa e desempenho observado por formação.</p></div><button class="btn" data-tab="analise">← Análise</button></div>
+  <div class="match-kpis"><div><small>Jogos</small><b>${summary.total.games}</b></div><div><small>V / E / D</small><b>${summary.total.wins} / ${summary.total.draws} / ${summary.total.losses}</b></div><div><small>Pontos/jogo</small><b>${value(summary.total.ppg)}</b></div><div><small>Golos +/−</small><b>${summary.total.gf} / ${summary.total.ga}</b></div></div>
+  <p class="tiny">Histórico introduzido manualmente; não é recolhido automaticamente do Trophy Manager.</p></section>
+  <section class="panel"><h2>Registar jogo terminado</h2><form id="ownMatchForm">
+   <div class="form-grid">
+    <label>Data do jogo<input type="date" name="date" max="${today}" value="${today}" required /></label>
+    <label>Adversário<input name="opponent" maxlength="95" placeholder="Nome do clube" required /></label>
+    <label>Formação utilizada<select name="formation" required>${options.map(n=>`<option value="${safe(n)}" ${n===first?'selected':''}>${safe(n)}</option>`).join('')}</select></label>
+    <label>Local<select name="venue"><option value="casa">Casa</option><option value="fora">Fora</option><option value="neutro">Neutro</option></select></label>
+    <label>Golos marcados<input name="gf" type="number" min="0" max="30" value="0" required /></label>
+    <label>Golos sofridos<input name="ga" type="number" min="0" max="30" value="0" required /></label>
+   </div>
+   <label>Notas (facultativas)<textarea name="notes" rows="2" maxlength="300" placeholder="Rotação, expulsões, lesões e circunstâncias relevantes"></textarea></label>
+   <button type="submit" class="btn primary">Guardar resultado</button>
+  </form></section>
+  <section class="panel"><h2>Formações utilizadas</h2>
+   ${rows||'<p class="muted">Ainda não há resultados registados.</p>'}
+   <p class="warning">Indicadores descritivos. Vitórias, pontos e saldo dependem também do adversário, dos titulares e do contexto. Não demonstram que uma formação é causalmente melhor. Até ${summary.minimumSample-1} jogos, assinalamos amostra curta.</p>
+   <p class="tiny">O índice atual do motor não corresponde necessariamente ao plantel e à condição física na data desses jogos.</p></section>
+  <section class="panel"><div class="section-head"><div><h2>Histórico</h2><p>${db.matchHistory.length} jogos guardados localmente (máximo 100)</p></div><button class="btn" data-action="backupFull">Exportar backup</button></div>
+   ${history||'<p class="muted">Regista o primeiro jogo para iniciar o histórico.</p>'}
+  </section>`;
+}
+
 function renderFormationComparison(selected,all){
  const alternate=all.find(x=>x.name!==selected.name);
  if(!alternate)return '';
@@ -427,7 +463,7 @@ function bindInputFile(){
    const d=parsed.data;const players=normalizeRoster(d.players);
    if(!confirm(`Restaurar ${players.length} jogadores e o histórico? Substituirá os dados atuais desta instalação.`))return;
    db={...d,players,formations:Array.isArray(d.formations)?d.formations.map(x=>{try{return validateCustomFormation(x);}catch{return null;}}).filter(Boolean).slice(0,30):[],
-    progressHistory:sanitizeHistory(d.progressHistory,new Set(players.map(p=>p.id))),investments:sanitizeInvestmentList(d.investments),demo:!!d.demo,maxForeigners:Number.isInteger(d.maxForeigners)&&d.maxForeigners>=0&&d.maxForeigners<=11?d.maxForeigners:5};
+    progressHistory:sanitizeHistory(d.progressHistory,new Set(players.map(p=>p.id))),investments:sanitizeInvestmentList(d.investments),matchHistory:sanitizeOwnMatches(d.matchHistory),demo:!!d.demo,maxForeigners:Number.isInteger(d.maxForeigners)&&d.maxForeigners>=0&&d.maxForeigners<=11?d.maxForeigners:5};
    if(!db.opponent||!Array.isArray(db.opponent.matches))db.opponent=emptyOpponent();
    if(!Array.isArray(db.rivalRoster))db.rivalRoster=[];
    state.tab='analise';state.formation='auto';state.devPlayer='';state.detail=null;state.edit=null;persist();render();notify('Backup completo restaurado.');
@@ -462,6 +498,11 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
  if(el.dataset.tab){state.tab=el.dataset.tab;state.detail=null;state.edit=null;render();window.scrollTo(0,0);return;}
  if(el.dataset.form){state.formation=el.dataset.form;state.tab='analise';render();return;}
  if(el.dataset.player){state.detail=el.dataset.player;render();return;}
+ if(action==='deleteOwnMatch'){
+  if(!confirm('Eliminar este resultado do histórico?'))return;
+  db.matchHistory=db.matchHistory.filter(m=>m.id!==el.dataset.id);
+  persist();render();notify('Resultado removido.');return;
+ }
  if(action==='marketImport'){try{loadMarketDraft($('marketPaste').value);}catch(err){notify(err.message,true);}return;}
  if(action==='investmentNew'){state.marketDraft=null;state.investmentEdit='new';state.tab='investir';render();return;}
  if(action==='investmentCancel'){state.investmentEdit=null;render();return;}
@@ -501,7 +542,7 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
   }catch(err){notify(err.message,true);return;}
  }
  if(action==='exportTactics'){
-  const payload={app:'RJP TM Tactics',version:'1.9.0',formations:db.formations};const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
+  const payload={app:'RJP TM Tactics',version:APP_VERSION,formations:db.formations};const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='rjp-tm-taticas.json';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);return;
  }
  if(action==='devTraining'||action==='devMarket'||action==='devStars'){state.devView=action==='devTraining'?'treino':action==='devStars'?'estrelas':'mercado';if(el.dataset.pos)state.devPosition=el.dataset.pos;state.tab='desenvolver';state.detail=null;render();return;}
@@ -513,7 +554,7 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
   catch(error){notify(error.message,true);}return;
  }
  if(action==='backupFull'){
-  const payload={schema:'rjp-tm-full-backup-v1',version:'1.9.0',savedAt:new Date().toISOString(),data:db};
+  const payload={schema:'rjp-tm-full-backup-v1',version:APP_VERSION,savedAt:new Date().toISOString(),data:db};
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='RJP_TM_Tactics_Backup_Completo.json';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);notify('Backup completo exportado. Guarda-o antes de desinstalares a APP.');return;
  }
@@ -583,6 +624,17 @@ function onChange(e){
  if(e.target.id==='devPosition'){state.devPosition=e.target.value;render();return;}
  if(e.target.id==='formationChoice'){state.formation=e.target.value;render();}if(e.target.id==='roleChoice'){state.position=e.target.value;state.compareA=null;state.compareB=null;render();}if(e.target.id==='compareA'||e.target.id==='compareB'){state[e.target.id]=e.target.value;render();}}
 function onSubmit(e){
+ if(e.target.id==='ownMatchForm'){
+  e.preventDefault();
+  const raw=Object.fromEntries(new FormData(e.target).entries());
+  raw.id='own-'+Date.now()+'-'+Math.random().toString(36).slice(2,7);
+  try{
+   const match=normalizeOwnMatch(raw);
+   db.matchHistory=sanitizeOwnMatches([match,...db.matchHistory]);
+   persist();render();notify('Resultado guardado. Estatísticas atualizadas.');
+  }catch(error){notify(error.message,true);}
+  return;
+ }
  if(e.target.id==='investmentForm'){
   e.preventDefault();const raw=Object.fromEntries(new FormData(e.target).entries());
   const previous=db.investments.find(c=>c.id===state.investmentEdit);
