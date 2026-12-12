@@ -39,7 +39,7 @@ if(!Array.isArray(db.matchHistory))db.matchHistory=[];
 db.matchHistory=sanitizeOwnMatches(db.matchHistory);
 if(!Array.isArray(db.matchPlans))db.matchPlans=[];
 db.matchPlans=sanitizeMatchPlans(db.matchPlans);
-const state={importStage:'preview',reportDraft:null,nativeDomMatchCapable:false,actualElevenSuggestion:null,actualElevenMatch:null,rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
+const state={importStage:'preview',formPlayerId:'',ratingEvidenceMatchId:'',reportDraft:null,nativeDomMatchCapable:false,actualElevenSuggestion:null,actualElevenMatch:null,rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
 const $=id=>document.getElementById(id);
 const isNative=Capacitor.isNativePlatform();
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -152,6 +152,10 @@ function renderPregamePlan(selected){
 /** Avaliações individuais por jogo: notas reais TM/10, não índices RJP/100. */
 function renderPlayerFormEvolution(){
  const alerts=rotationAlerts(db.matchHistory,db.players);
+ const inspected=db.players.find(p=>String(p.id)===state.formPlayerId)||db.players[0]||null;
+ const individual=inspected?playerFormHistory(db.matchHistory,inspected.id):[];
+ const evidenceMatches=db.matchHistory.filter(m=>m.reportEvidence?.ratings?.length);
+ const source=evidenceMatches.find(m=>m.id===state.ratingEvidenceMatchId)||evidenceMatches[0]||null;
  const recent=db.matchHistory.flatMap(m=>(m.playerRatings||[]).map(r=>({match:m,r})))
   .sort((a,b)=>b.match.date.localeCompare(a.match.date)).slice(0,20);
  const hasData=db.matchHistory.length&&db.players.length;
@@ -165,10 +169,11 @@ function renderPlayerFormEvolution(){
    <div><strong>Rever titularidade</strong><small>Posição considerada: ${safe(rotation.position||'sem posição')}</small>
     ${rotation.candidates.length?`<small>Alternativas a avaliar: ${rotation.candidates.map(c=>`${safe(c.name)} (${num(c.index)}/100)`).join(' · ')}</small>`:`<small>${safe(rotation.reason)}</small>`}
    </div>
+   ${rotation.candidates.length?`<button type="button" class="btn tinybtn" data-action="compareLowForm" data-playerid="${safe(player.id)}" data-candidateid="${safe(rotation.candidates[0].id)}" data-position="${safe(rotation.position)}">Comparar com ${safe(rotation.candidates[0].name)}</button>`:''}
    <p class="tiny">Recomendação de rotação, não substituição automática. Confirma posição utilizada, minutos, adversários e condição física. Notas TM e índices RJP são escalas diferentes.</p>
   </div>`;
  }).join('');
- const latest=recent.map(({match,r})=>`<div class="match-stat"><div><b>${safe(r.playerName)}</b><small>${safe(match.date)} · ${safe(match.opponent)} · ${r.origin==='tm-confirmado'?'confirmada a partir do TM':'introduzida manualmente'}</small></div><div class="match-result"><b>${num(r.rating)}/10</b><button type="button" class="btn danger tinybtn" data-action="deletePlayerRating" data-id="${safe(match.id)}" data-playerid="${safe(r.playerId)}">Apagar nota</button></div></div>`).join('');
+ const latest=recent.map(({match,r})=>`<div class="match-stat"><div><b>${safe(r.playerName)}</b><small>${safe(match.date)} · ${safe(match.opponent)} · ${r.origin==='tm-confirmado'?'captura TM, jogador confirmado':r.origin==='texto-confirmado'?'texto colado, jogador confirmado':'introduzida manualmente'}</small></div><div class="match-result"><b>${num(r.rating)}/10</b><button type="button" class="btn danger tinybtn" data-action="deletePlayerRating" data-id="${safe(match.id)}" data-playerid="${safe(r.playerId)}">Apagar nota</button></div></div>`).join('');
  return `<section class="panel" id="player-form-section"><div class="section-head"><div><h2>📈 Evolução dos jogadores</h2><p>Guarda as notas de cada partida e recebe alertas de rotação.</p></div></div>
   ${alertsHtml||'<p class="muted">Sem alertas confirmados: são necessárias duas notas registadas, de jogos diferentes, ambas abaixo de 5,0.</p>'}
   <p class="tiny">A análise usa apenas classificações confirmadas por ti. A ausência de notas de partidas intermédias impede concluir que estes foram necessariamente os dois últimos jogos do jogador.</p>
@@ -178,6 +183,20 @@ function renderPlayerFormEvolution(){
     <label>Nota no Trophy Manager (0–10)<input name="rating" inputmode="decimal" type="number" step="0.1" min="0" max="10" required placeholder="Ex.: 4,8" /></label>
    </div><button class="btn primary" type="submit">Guardar nota do jogador</button>
    <p class="tiny">Se já existir uma nota deste jogador neste jogo, será substituída após confirmares a nova classificação.</p></form>`: '<p class="muted">Importa primeiro o plantel e regista pelo menos um jogo para começar a acompanhar as notas.</p>'}
+  ${source&&db.players.length?`<details class="rating-evidence-import"><summary>Associar notas reconhecidas no relatório (${source.reportEvidence.ratings.length})</summary>
+   <p class="tiny">As classificações podem pertencer ao adversário. Escolhe explicitamente o jogador do teu plantel; nunca associamos automaticamente nomes abreviados.</p>
+   <form id="matchRatingEvidenceForm"><div class="form-grid">
+    <label>Relatório<select id="ratingEvidenceMatch" name="matchId">${evidenceMatches.map(m=>`<option value="${safe(m.id)}" ${m.id===source.id?'selected':''}>${safe(m.date)} · ${safe(m.opponent)}</option>`).join('')}</select></label>
+    <label>Nome e nota lidos da página<select name="evidenceIndex">${source.reportEvidence.ratings.map((r,i)=>`<option value="${i}">${safe(r.name)} · ${num(r.rating)}/10</option>`).join('')}</select></label>
+    <label>Confirma o jogador<select name="playerId" required><option value="">Selecionar jogador real</option>${playerOptions}</select></label>
+   </div><button class="btn primary" type="submit">Guardar classificação confirmada</button></form>
+   <p class="tiny">Origem: ${source.reportEvidence.sourceKind==='manual'?'texto colado, não verificado':'captura no domínio oficial do TM'}.</p>
+  </details>`:''}
+  ${inspected?`<div class="player-form-timeline"><h3>Histórico individual</h3>
+   <label>Jogador<select id="formPlayerChoice">${db.players.slice().sort((a,b)=>a.name.localeCompare(b.name,'pt')).map(p=>`<option value="${safe(p.id)}" ${p.id===inspected.id?'selected':''}>${safe(p.name)}</option>`).join('')}</select></label>
+   ${individual.length?`<p class="tiny">Média de ${individual.length} notas registadas: ${num(individual.reduce((sum,r)=>sum+r.rating,0)/individual.length)}/10.</p>
+    ${individual.slice(0,20).map(r=>`<div class="match-stat"><span>${safe(r.date)} · ${safe(r.opponent)}</span><b>${num(r.rating)}/10</b></div>`).join('')}`:'<p class="muted">Ainda sem avaliações deste jogador.</p>'}
+  </div>`:''}
   <details><summary>Classificações anteriores (${recent.length} recentes)</summary>${latest||'<p class="tiny">Nenhuma nota individual registada.</p>'}</details>
   <p class="tiny">As classificações individuais que o importador consiga ler do relatório são apenas sugestões textuais. É necessário identificar o jogador completo antes de guardares a nota.</p>
  </section>`;
@@ -222,7 +241,7 @@ function renderImportedMatchReport(){
  const available=db.matchPlans.filter(p=>!db.matchHistory.some(m=>m.planId===p.id));
  const statLabels={possession:'Posse (%)',shots:'Remates',shotsOnTarget:'Remates à baliza',setPieces:'Bolas paradas',yellowCards:'Amarelos',redCards:'Vermelhos'};
  return `<section class="panel match-import-review">
- <div class="section-head"><div><h2>Confirmar relatório importado</h2><p>Dados recolhidos do navegador TM. Nada será guardado sem a tua confirmação.</p></div><button class="btn" type="button" data-action="discardMatchReport">Descartar</button></div>
+ <div class="section-head"><div><h2>Confirmar relatório importado</h2><p>${r.sourceKind==='manual'?'Texto colado (origem não verificada)':'Captura da página TM'}. Nada será guardado sem a tua confirmação.</p></div><button class="btn" type="button" data-action="discardMatchReport">Descartar</button></div>
  <p class="tip"><b>Equipas na página:</b> ${safe(r.homeTeam||'Casa por confirmar')} — ${safe(r.awayTeam||'Visitante por confirmar')}. <b>Resultado do site:</b> ${r.homeGoals==null?'?':r.homeGoals}–${r.awayGoals==null?'?':r.awayGoals}.</p>
  <form id="matchReportForm"><div class="form-grid">
  <label>Data do jogo<input type="date" name="date" required max="${today}" value="${safe(r.date)}" /></label>
