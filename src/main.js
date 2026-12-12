@@ -16,6 +16,7 @@ import {normalizeOwnMatch,sanitizeOwnMatches,ownMatchSummary,normalizeActualStar
 import {createMatchPlan,sanitizeMatchPlans,evaluateMatchPlans} from './match-plan.js';
 import {matchPageLineupCandidates} from './tm-match-capture.js';
 import {parseMatchReportCapture,parsePastedMatchReport,sanitizeMatchReportEvidence} from './tm-match-report.js';
+import {normalizePlayerMatchRating,sanitizePlayerMatchRatings,rotationAlerts,recommendRotation,playerFormHistory} from './player-form.js';
 const STORAGE='rjp_tm_tactics_v1';
 const TM_CAPTURE_KEY='rjp_tm_tactics_tm_capture_pending';
 const TMBridge=registerPlugin('TMBridge');
@@ -38,7 +39,7 @@ if(!Array.isArray(db.matchHistory))db.matchHistory=[];
 db.matchHistory=sanitizeOwnMatches(db.matchHistory);
 if(!Array.isArray(db.matchPlans))db.matchPlans=[];
 db.matchPlans=sanitizeMatchPlans(db.matchPlans);
-const state={reportDraft:null,nativeDomMatchCapable:false,actualElevenSuggestion:null,actualElevenMatch:null,rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
+const state={importStage:'preview',formPlayerId:'',ratingEvidenceMatchId:'',reportDraft:null,nativeDomMatchCapable:false,actualElevenSuggestion:null,actualElevenMatch:null,rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
 const $=id=>document.getElementById(id);
 const isNative=Capacitor.isNativePlatform();
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -54,9 +55,9 @@ function render(){
  <header class="topbar"><div class="brand"><img src="./icons/icon.svg" alt=""/><div><strong>RJP TM <em>TACTICS</em></strong><small>ASSISTENTE DE TREINADOR · V${safe(APP_VERSION)}</small></div></div><button class="top-action" id="otaCheck" title="Verificar atualização">↻ Atualizar</button><button class="top-action" data-action="openTM" title="Abrir Trophy Manager">↗ <span>Jogar TM</span></button></header>
  <main class="main">
   <section class="topnote ${db.demo?'demo':'real'}"><span class="dot"></span>${db.demo?'MODO DEMONSTRAÇÃO — 23 jogadores fictícios':safe(db.club||'PLANTEL IMPORTADO')+' · '+db.players.length+' jogadores'}<span class="small">${db.demo?'Importa o teu plantel real para obter recomendações úteis.':db.updated?'Atualizado '+new Date(db.updated).toLocaleString('pt-PT'):''}</span></section>
-  ${state.tab==='analise'?renderAnalysis(selection,result):state.tab==='plantel'?renderSquad():state.tab==='comparar'?renderCompare():state.tab==='taticas'?renderTactics():state.tab==='desenvolver'?renderDevelopment():state.tab==='adversario'?renderOpponent(result):state.tab==='resultados'?renderOwnMatches(result):state.tab==='investir'?renderInvestments():state.tab==='importar'?renderImport():renderSettings()}
+  ${state.tab==='analise'?renderAnalysis(selection,result):state.tab==='plantel'?renderSquad():state.tab==='comparar'?renderCompare():state.tab==='taticas'?renderTactics():state.tab==='desenvolver'?renderDevelopment():state.tab==='adversario'?renderOpponent(result):state.tab==='resultados'?renderOwnMatches(result):state.tab==='investir'?renderInvestments():state.tab==='importar'?renderImportHub():renderSettings()}
  </main>
- <nav class="bottom-nav" aria-label="Menu"><button class="${state.tab==='analise'?'active':''}" data-tab="analise"><b>▦</b>Análise</button><button class="${state.tab==='plantel'?'active':''}" data-tab="plantel"><b>♟</b>Plantel</button><button class="${state.tab==='comparar'?'active':''}" data-tab="comparar"><b>⇄</b>Comparar</button><button class="${state.tab==='taticas'?'active':''}" data-tab="taticas"><b>▤</b>Táticas</button><button class="${state.tab==='desenvolver'?'active':''}" data-tab="desenvolver"><b>↗</b>Treino +</button><button class="${state.tab==='investir'?'active':''}" data-tab="investir"><b>€</b>Mercado</button><button class="${state.tab==='adversario'?'active':''}" data-tab="adversario"><b>◉</b>Adversário</button><button class="${state.tab==='importar'?'active':''}" data-tab="importar"><b>⇩</b>Importar</button><button class="${state.tab==='definicoes'?'active':''}" data-tab="definicoes"><b>⚙</b>Opções</button></nav>
+ <nav class="bottom-nav" aria-label="Menu"><button class="${state.tab==='analise'?'active':''}" data-tab="analise"><b>▦</b>Análise</button><button class="${state.tab==='plantel'?'active':''}" data-tab="plantel"><b>♟</b>Plantel</button><button class="${state.tab==='importar'?'active':''}" data-tab="importar"><b>⇩</b>Importar TM</button><button class="${state.tab==='comparar'?'active':''}" data-tab="comparar"><b>⇄</b>Comparar</button><button class="${state.tab==='taticas'?'active':''}" data-tab="taticas"><b>▤</b>Táticas</button><button class="${state.tab==='desenvolver'?'active':''}" data-tab="desenvolver"><b>↗</b>Treino +</button><button class="${state.tab==='investir'?'active':''}" data-tab="investir"><b>€</b>Mercado</button><button class="${state.tab==='adversario'?'active':''}" data-tab="adversario"><b>◉</b>Adversário</button><button class="${state.tab==='definicoes'?'active':''}" data-tab="definicoes"><b>⚙</b>Opções</button></nav>
  <div id="toast" class="toast hidden" role="status"></div>
  ${state.detail?renderDetails():''}
  ${state.edit?renderEdit():''}
@@ -148,6 +149,58 @@ function renderPregamePlan(selected){
  <p class="tiny">O botão abre o início do TM no navegador integrado. Segue Calendário → próximo jogo → Preview → «⇩ Ler antevisão». Depois, confirma o adversário no separador Adversário; a data e o nome confirmados são reutilizados neste plano.</p>
  <p class="tiny">O plano guarda a lista de jogadores e os índices calculados neste momento. Não altera qualquer tática ou jogador no TM.</p></section>`;
 }
+/** Avaliações individuais por jogo: notas reais TM/10, não índices RJP/100. */
+function renderPlayerFormEvolution(){
+ const alerts=rotationAlerts(db.matchHistory,db.players);
+ const inspected=db.players.find(p=>String(p.id)===state.formPlayerId)||db.players[0]||null;
+ const individual=inspected?playerFormHistory(db.matchHistory,inspected.id):[];
+ const evidenceMatches=db.matchHistory.filter(m=>m.reportEvidence?.ratings?.length);
+ const source=evidenceMatches.find(m=>m.id===state.ratingEvidenceMatchId)||evidenceMatches[0]||null;
+ const recent=db.matchHistory.flatMap(m=>(m.playerRatings||[]).map(r=>({match:m,r})))
+  .sort((a,b)=>b.match.date.localeCompare(a.match.date)).slice(0,20);
+ const hasData=db.matchHistory.length&&db.players.length;
+ const matchOptions=db.matchHistory.slice(0,100).map(m=>`<option value="${safe(m.id)}">${safe(m.date)} · ${safe(m.opponent)} (${m.gf}–${m.ga})</option>`).join('');
+ const playerOptions=db.players.slice().sort((a,b)=>a.name.localeCompare(b.name,'pt'))
+  .map(p=>`<option value="${safe(p.id)}">${safe(p.name)} · ${safe(p.fp)}</option>`).join('');
+ const alertsHtml=alerts.map(({player,form})=>{
+  const rotation=recommendRotation(player,db.players);
+  return `<div class="form-alert-entry">
+   <div><b>${safe(player.name)}</b><small>${form.lastTwo.map(x=>`${safe(x.date)}: ${num(x.rating)}/10`).join(' · ')}</small><small>Duas últimas classificações registadas abaixo de 5,0.</small></div>
+   <div><strong>Rever titularidade</strong><small>Posição considerada: ${safe(rotation.position||'sem posição')}</small>
+    ${rotation.candidates.length?`<small>Alternativas a avaliar: ${rotation.candidates.map(c=>`${safe(c.name)} (${num(c.index)}/100)`).join(' · ')}</small>`:`<small>${safe(rotation.reason)}</small>`}
+   </div>
+   ${rotation.candidates.length?`<button type="button" class="btn tinybtn" data-action="compareLowForm" data-playerid="${safe(player.id)}" data-candidateid="${safe(rotation.candidates[0].id)}" data-position="${safe(rotation.position)}">Comparar com ${safe(rotation.candidates[0].name)}</button>`:''}
+   <p class="tiny">Recomendação de rotação, não substituição automática. Confirma posição utilizada, minutos, adversários e condição física. Notas TM e índices RJP são escalas diferentes.</p>
+  </div>`;
+ }).join('');
+ const latest=recent.map(({match,r})=>`<div class="match-stat"><div><b>${safe(r.playerName)}</b><small>${safe(match.date)} · ${safe(match.opponent)} · ${r.origin==='tm-confirmado'?'captura TM, jogador confirmado':r.origin==='texto-confirmado'?'texto colado, jogador confirmado':'introduzida manualmente'}</small></div><div class="match-result"><b>${num(r.rating)}/10</b><button type="button" class="btn danger tinybtn" data-action="deletePlayerRating" data-id="${safe(match.id)}" data-playerid="${safe(r.playerId)}">Apagar nota</button></div></div>`).join('');
+ return `<section class="panel" id="player-form-section"><div class="section-head"><div><h2>📈 Evolução dos jogadores</h2><p>Guarda as notas de cada partida e recebe alertas de rotação.</p></div></div>
+  ${alertsHtml||'<p class="muted">Sem alertas confirmados: são necessárias duas notas registadas, de jogos diferentes, ambas abaixo de 5,0.</p>'}
+  <p class="tiny">A análise usa apenas classificações confirmadas por ti. A ausência de notas de partidas intermédias impede concluir que estes foram necessariamente os dois últimos jogos do jogador.</p>
+  ${hasData?`<form id="matchRatingForm"><div class="form-grid">
+    <label>Jogo<select name="matchId" required>${matchOptions}</select></label>
+    <label>Jogador<select name="playerId" required>${playerOptions}</select></label>
+    <label>Nota no Trophy Manager (0–10)<input name="rating" inputmode="decimal" type="number" step="0.1" min="0" max="10" required placeholder="Ex.: 4,8" /></label>
+   </div><button class="btn primary" type="submit">Guardar nota do jogador</button>
+   <p class="tiny">Se já existir uma nota deste jogador neste jogo, será substituída após confirmares a nova classificação.</p></form>`: '<p class="muted">Importa primeiro o plantel e regista pelo menos um jogo para começar a acompanhar as notas.</p>'}
+  ${source&&db.players.length?`<details class="rating-evidence-import"><summary>Associar notas reconhecidas no relatório (${source.reportEvidence.ratings.length})</summary>
+   <p class="tiny">As classificações podem pertencer ao adversário. Escolhe explicitamente o jogador do teu plantel; nunca associamos automaticamente nomes abreviados.</p>
+   <form id="matchRatingEvidenceForm"><div class="form-grid">
+    <label>Relatório<select id="ratingEvidenceMatch" name="matchId">${evidenceMatches.map(m=>`<option value="${safe(m.id)}" ${m.id===source.id?'selected':''}>${safe(m.date)} · ${safe(m.opponent)}</option>`).join('')}</select></label>
+    <label>Nome e nota lidos da página<select name="evidenceIndex">${source.reportEvidence.ratings.map((r,i)=>`<option value="${i}">${safe(r.name)} · ${num(r.rating)}/10</option>`).join('')}</select></label>
+    <label>Confirma o jogador<select name="playerId" required><option value="">Selecionar jogador real</option>${playerOptions}</select></label>
+   </div><button class="btn primary" type="submit">Guardar classificação confirmada</button></form>
+   <p class="tiny">Origem: ${source.reportEvidence.sourceKind==='manual'?'texto colado, não verificado':'captura no domínio oficial do TM'}.</p>
+  </details>`:''}
+  ${inspected?`<div class="player-form-timeline"><h3>Histórico individual</h3>
+   <label>Jogador<select id="formPlayerChoice">${db.players.slice().sort((a,b)=>a.name.localeCompare(b.name,'pt')).map(p=>`<option value="${safe(p.id)}" ${p.id===inspected.id?'selected':''}>${safe(p.name)}</option>`).join('')}</select></label>
+   ${individual.length?`<p class="tiny">Média de ${individual.length} notas registadas: ${num(individual.reduce((sum,r)=>sum+r.rating,0)/individual.length)}/10.</p>
+    ${individual.slice(0,20).map(r=>`<div class="match-stat"><span>${safe(r.date)} · ${safe(r.opponent)}</span><b>${num(r.rating)}/10</b></div>`).join('')}`:'<p class="muted">Ainda sem avaliações deste jogador.</p>'}
+  </div>`:''}
+  <details><summary>Classificações anteriores (${recent.length} recentes)</summary>${latest||'<p class="tiny">Nenhuma nota individual registada.</p>'}</details>
+  <p class="tiny">As classificações individuais que o importador consiga ler do relatório são apenas sugestões textuais. É necessário identificar o jogador completo antes de guardares a nota.</p>
+ </section>`;
+}
 /** Reconstituição manual dos titulares. Nunca supõe que o onze recomendado foi usado. */
 function actualElevenCandidates(match,plan){
  const pool=new Map();
@@ -188,7 +241,7 @@ function renderImportedMatchReport(){
  const available=db.matchPlans.filter(p=>!db.matchHistory.some(m=>m.planId===p.id));
  const statLabels={possession:'Posse (%)',shots:'Remates',shotsOnTarget:'Remates à baliza',setPieces:'Bolas paradas',yellowCards:'Amarelos',redCards:'Vermelhos'};
  return `<section class="panel match-import-review">
- <div class="section-head"><div><h2>Confirmar relatório importado</h2><p>Dados recolhidos do navegador TM. Nada será guardado sem a tua confirmação.</p></div><button class="btn" type="button" data-action="discardMatchReport">Descartar</button></div>
+ <div class="section-head"><div><h2>Confirmar relatório importado</h2><p>${r.sourceKind==='manual'?'Texto colado (origem não verificada)':'Captura da página TM'}. Nada será guardado sem a tua confirmação.</p></div><button class="btn" type="button" data-action="discardMatchReport">Descartar</button></div>
  <p class="tip"><b>Equipas na página:</b> ${safe(r.homeTeam||'Casa por confirmar')} — ${safe(r.awayTeam||'Visitante por confirmar')}. <b>Resultado do site:</b> ${r.homeGoals==null?'?':r.homeGoals}–${r.awayGoals==null?'?':r.awayGoals}.</p>
  <form id="matchReportForm"><div class="form-grid">
  <label>Data do jogo<input type="date" name="date" required max="${today}" value="${safe(r.date)}" /></label>
@@ -235,15 +288,11 @@ function renderOwnMatches(formations){
  const usedPlanIds=new Set(db.matchHistory.map(m=>m.planId).filter(Boolean));
  const selectablePlans=db.matchPlans.filter(p=>!usedPlanIds.has(p.id));
  const history=db.matchHistory.map(m=>`<div class="match-stat"><div><b>${safe(m.date)} · ${safe(m.opponent)}</b><small>${safe(m.formation)} · ${safe(m.venue)} · ${m.gf>m.ga?'Vitória':m.gf===m.ga?'Empate':'Derrota'}</small><label class="match-level-label">Força do adversário<select data-match-level="${safe(m.id)}" aria-label="Força do adversário ${safe(m.opponent)}"><option value="desconhecido" ${m.opponentLevel==='desconhecido'?'selected':''}>Por classificar</option><option value="superior" ${m.opponentLevel==='superior'?'selected':''}>Mais forte</option><option value="equivalente" ${m.opponentLevel==='equivalente'?'selected':''}>Força semelhante</option><option value="inferior" ${m.opponentLevel==='inferior'?'selected':''}>Mais fraco</option></select></label>${m.notes?`<small>${safe(m.notes)}</small>`:''}${renderSavedReportEvidence(m.reportEvidence)}${m.planId&&db.matchPlans.some(p=>p.id===m.planId)?`<button type="button" class="btn tinybtn" data-action="editActualEleven" data-id="${safe(m.id)}">${m.actualStarters?'Rever 11 titulares':'Registar 11 titulares'}</button>`:''}</div><div class="match-result"><b>${m.gf}–${m.ga}</b><button type="button" class="btn danger tinybtn" data-action="deleteOwnMatch" data-id="${safe(m.id)}">Apagar</button></div></div>`).join('');
- return `${renderImportedMatchReport()}<section class="panel"><div class="section-head"><div><h1>Resultados reais</h1><p>Histórico da tua equipa e desempenho observado por formação.</p></div><button class="btn" data-tab="analise">← Análise</button></div>
+ return `<section class="panel"><div class="section-head"><div><h1>Resultados reais</h1><p>Histórico da tua equipa e desempenho observado por formação.</p></div><button class="btn" data-tab="analise">← Análise</button></div>
   <div class="match-kpis"><div><small>Jogos na seleção</small><b>${summary.total.games} / ${summary.allTotal.games}</b></div><div><small>V / E / D</small><b>${summary.total.wins} / ${summary.total.draws} / ${summary.total.losses}</b></div><div><small>Pontos/jogo</small><b>${value(summary.total.ppg)}</b></div><div><small>Golos +/−</small><b>${summary.total.gf} / ${summary.total.ga}</b></div></div>
   <p class="tiny">${summary.classification.known} adversários classificados · ${summary.classification.unknown} por classificar. Os resultados são introduzidos manualmente, não recolhidos do Trophy Manager.</p></section>
-  <section class="panel"><div class="section-head"><div><h2>Importar relatório do Trophy Manager</h2><p>Na APK, recolhe a página através do navegador integrado e confirma os dados.</p></div><button class="btn primary" type="button" data-action="openTMReport">⇩ Abrir relatório no TM</button></div>
-  <p class="tiny">No TM: jogo concluído → Relatório → «⇩ Jogo» no navegador da APK atualizada, ou «⇩ Preview» em APK mais antigas. Nenhum resultado é guardado sem confirmação.</p>
-  <details><summary>Alternativa: colar o texto do relatório</summary><p class="tiny">Disponível também na WebApp. Copia o texto da página oficial do TM e cola-o aqui. O texto não é enviado para servidores; como foi colado, a sua origem não pode ser verificada automaticamente.</p>
-   <textarea id="matchReportPaste" rows="5" maxlength="30000" placeholder="A.D.C.R.Pereira&#10;3 - 1&#10;União Desportiva de Leiria&#10;Relatório do Jogo&#10;..."></textarea>
-   <button class="btn" type="button" data-action="parsePastedMatchReport">Analisar texto colado</button>
-  </details></section>
+  ${renderPlayerFormEvolution()}
+  <section class="panel"><div class="section-head"><div><h2>Importar relatório pós-jogo</h2><p>Os relatórios e a captura do TM estão no separador Importar TM.</p></div><button class="btn primary" data-action="openImportPost">⇩ Importar Pós-jogo</button></div></section>
   <section class="panel"><h2>Registar jogo terminado</h2><form id="ownMatchForm">
    <div class="form-grid">
     <label>Data do jogo<input type="date" name="date" max="${today}" value="${today}" required /></label>
@@ -326,6 +375,39 @@ function renderHeadToHead(result){
  return `<div class="compare-summary"><div class="compare-person ${winner?.id===a.id?'compare-winner':''}"><small>Jogador A</small><b>${safe(a.name)}</b>${badge(aScore)}<small>Adaptação ${Math.round(result.aFit*100)}% · base ${num(result.aBase)}</small></div><div class="versus">VS</div><div class="compare-person ${winner?.id===b.id?'compare-winner':''}"><small>Jogador B</small><b>${safe(b.name)}</b>${badge(bScore)}<small>Adaptação ${Math.round(result.bFit*100)}% · base ${num(result.bBase)}</small></div></div>
  <p class="comparison-verdict">${winner?`<b>${safe(winner.name)}</b> tem vantagem estimada de <b>${num(Math.abs(delta))} pontos</b> para ${safe(POSITION_NAMES[result.position])}.`:'Os dois apresentam exatamente o mesmo índice nesta posição.'}</p>
  <h3>Atributos mais relevantes nesta posição</h3><div class="skill-compare-head"><span>${safe(a.name)}</span><span>Atributo</span><span>${safe(b.name)}</span></div><div class="skill-comparison">${skills.slice(0,9).map(sk=>`<div class="skill-comparison-row"><b class="${sk.delta>0?'stat-lead':''}">${sk.a}</b><span>${safe(sk.label)}</span><b class="${sk.delta<0?'stat-lead':''}">${sk.b}</b></div>`).join('')}</div><p class="tiny">A vantagem global inclui posição, rotina e condição. Os atributos estão na escala original 0–20.</p>`;
+}
+/**
+ * Entrada única para dados do Trophy Manager.
+ * Estado de navegação transitório: não migra nem altera backups antigos.
+ */
+function renderImportHub(){
+ const stage=state.importStage;
+ const item=(key,icon,label,meta)=>`<button type="button" class="import-stage ${stage===key?'active':''}" data-action="importStage" data-stage="${key}" aria-pressed="${stage===key}" aria-controls="import-stage-content"><b>${icon} ${label}</b><small>${meta}</small></button>`;
+ const counts=`${db.matchHistory.length} jogos registados · ${db.matchPlans.length} planos pré-jogo`;
+ return `<section class="panel import-hub-head"><div class="section-head"><div><h1>⇩ Importar TM</h1><p>Pré-jogo, pós-jogo e plantel num único separador. Mantemos a confirmação manual antes de guardar informações do jogo.</p></div></div>
+  <div class="import-stage-tabs" role="group" aria-label="Tipo de importação">
+   ${item('preview','📅','Pré-jogo','Preview')}${item('post','⚽','Pós-jogo','Relatório')}${item('plantel','♟','Plantel','Jogadores')}
+  </div>
+  <p class="tiny">Recolha direta apenas no navegador integrado da APK. Na WebApp podes colar os textos do TM. A app não altera táticas, jogadores ou resultados no Trophy Manager.</p>
+ </section>
+ <div id="import-stage-content">
+ ${stage==='preview'
+  ?`${renderPreviewPanel()}<section class="panel"><div class="section-head"><div><h2>Preparar o próximo jogo</h2><p>${safe(db.opponent?.name||'Ainda sem adversário confirmado')}${db.opponent?.date?' · '+safe(db.opponent.date):''}</p></div><button class="btn primary" data-tab="adversario">Analisar adversário →</button></div><p class="tiny">Confirma os dados importados acima antes de comparar formações ou guardar o onze recomendado.</p><button class="btn" data-tab="analise">Ver melhor onze →</button></section>`
+  :stage==='post'
+   ?`${renderPostgameImport()}<section class="panel"><div class="section-head"><div><h2>Resultados e auditoria</h2><p>${counts}. Consulta titulares, estatísticas e comparação com o plano.</p></div><button class="btn primary" data-tab="resultados">Ver pós-jogo →</button></div>${db.matchHistory.length?`<p class="tiny">Último resultado: ${safe(db.matchHistory[0].date)} · ${safe(db.matchHistory[0].opponent)} — ${db.matchHistory[0].gf}–${db.matchHistory[0].ga}.</p>`:''}</section>`
+   :renderImport()}
+ </div>`;
+}
+function renderPostgameImport(){
+ return `${renderImportedMatchReport()}<section class="panel">
+  <div class="section-head"><div><h2>Importar relatório do Trophy Manager</h2><p>Jogo concluído, resultado e estatísticas.</p></div></div>
+  <button class="btn primary full" type="button" data-action="openTMReport">⇩ Abrir relatório no TM</button>
+  <p class="tiny">Na APK: abre o jogo concluído → Relatório → toca em «⇩ Jogo» (APK com navegador atualizado) ou «⇩ Preview» (APK antiga). Regressa à RJP para rever os campos.</p>
+  <details><summary>Alternativa: colar o texto do relatório</summary><p class="tiny">Disponível também na WebApp. Copia o texto da página oficial do TM e cola-o aqui. A origem do texto colado não pode ser verificada automaticamente.</p>
+  <textarea id="matchReportPaste" rows="6" maxlength="30000" placeholder="A.D.C.R.Pereira&#10;3 - 1&#10;União Desportiva de Leiria&#10;Relatório do Jogo&#10;..."></textarea>
+  <button type="button" class="btn" data-action="parsePastedMatchReport">Analisar relatório colado</button></details>
+  <p class="warning">Não confundas o marcador em direto com o relatório final. Os 11 titulares só ficam confirmados após validação.</p>
+ </section>${renderPlayerFormEvolution()}`;
 }
 function renderImport(){return `<section class="panel"><h1>Importar plantel</h1><p>Na <b>APK Android</b>, podes abrir o TM dentro da aplicação e recolher os jogadores da página <b>Plantel → Jogadores</b>, mediante toque no botão de importação.</p><button class="btn primary full" data-action="openTM">↗ Abrir Trophy Manager ${isNative?'na APP':'no navegador'}</button><p class="info">${isNative?'No navegador integrado fazes login no TM uma vez. A sessão é independente do Edge. Na página do plantel toca em “Importar plantel”.':'Na versão Web, usa um ficheiro JSON/CSV exportado ou introduz os jogadores manualmente. Não é possível ler a sessão privada do Edge a partir desta página.'}</p></section>
  <section class="panel"><h2>Ficheiro JSON ou CSV</h2><p>Aceita campos TM como <code>id,name,fp,age,asi,rec,routine,str,sta,pac,mar,tac,...</code> (guarda-redes: <code>han,one,ref,ari,jum,com,kic,thr</code>).</p><label class="btn secondary full upload">⇩ Selecionar ficheiro <input type="file" id="importFile" accept=".json,.csv,application/json,text/csv" hidden /></label><label class="form-label" for="jsonInput">Ou cola aqui JSON com <code>players_ar</code> ou um array de jogadores</label><textarea id="jsonInput" rows="5" placeholder='{"players":[{"name":"Exemplo","fp":"M C","pas":14,"tec":15,"wor":13}]}'></textarea><button class="btn" data-action="pasteImport">Analisar texto colado</button></section>
@@ -491,7 +573,7 @@ function renderOpponent(formations){
  const rival=predictRival(db.rivalRoster,op.matches,db.formations,{maxForeigners:db.maxForeigners,clubCountry:db.rivalCountry,preferredFormation:t.formations[0]?.name});
  const strengths=compareWithRival(recommend?.formation||formations[0],rival);
  const rivalPlan=rivalGamePlan(recommend?.formation||formations[0],rival,t);
- return `${renderPreviewPanel()}<section class="panel"><div class="section-head"><div><h1>◉ Observador de adversários</h1><p>Prepara o próximo jogo sem alterar nada no Trophy Manager.</p></div></div>
+ return `<section class="panel"><div class="section-head"><div><h2>Antevisão do próximo jogo</h2><p>O Preview e a importação estão centralizados no separador Importar TM.</p></div><button class="btn primary" data-action="openImportPreview">⇩ Importar Preview</button></div></section><section class="panel"><div class="section-head"><div><h1>◉ Observador de adversários</h1><p>Prepara o próximo jogo sem alterar nada no Trophy Manager.</p></div></div>
  <div class="opponent-summary"><div><small>Próximo adversário</small><strong>${safe(op.name)||'Ainda por definir'}</strong></div><div><small>Jogos analisados</small><strong>${t.n} / 15</strong></div><div><small>Confiança</small><strong>${safe(t.confidence)}</strong></div></div>
  <div class="form-grid"><label>Nome do adversário<input id="opponentName" maxlength="110" value="${safe(op.name)}" placeholder="Clube adversário" /></label><label>Data do próximo jogo<input id="opponentDate" type="date" value="${safe(op.date)}" /></label><label>O próximo jogo é<select id="opponentVenue">${optionsHtml(['casa','fora'],op.venue)}</select></label></div>
  <label class="form-label">Observações adicionais (ex.: jogador perigoso, ausências, ponto fraco)<textarea id="opponentNotes" rows="2" maxlength="350">${safe(op.notes)}</textarea></label>
@@ -627,10 +709,10 @@ async function consumeNativeImport(){if(!isNative)return;
    notify(evidence.suggested.length===11?'11 candidatos identificados. Confirma cada titular e exclui suplentes antes de guardar.':'Página analisada ('+(evidence.source==='dom'?'IDs DOM':'texto')+'). Confirma o onze real manualmente.');
   }else if(payload.kind==='matchDom'||/relat[oó]rio do jogo/i.test(String(payload.text||''))&&/relat[oó]rio dos jogadores/i.test(String(payload.text||''))){
    state.reportDraft=parseMatchReportCapture(payload,db.club);
-   state.tab='resultados';render();
+   state.tab='importar';state.importStage='post';render();
    notify('Relatório recolhido. Confirma equipas, data, resultado e formação antes de guardar.');
   }else{
-   db.preview=parsePreviewCapture(payload,db.club);state.tab='adversario';persist();render();
+   db.preview=parsePreviewCapture(payload,db.club);state.tab='importar';state.importStage='preview';persist();render();
    notify('Preview importado. Confirma o adversário antes de prosseguir.');
   }
  }}catch(e){notify('Falha na leitura da página TM: '+e.message,true);}
@@ -639,6 +721,29 @@ async function openTM(page='players'){if(!isNative){window.open(page==='market'?
  try{await TMBridge.openBrowser({page});}catch(e){notify('Navegador não disponível nesta compilação. '+e.message,true);}}
 function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-form],[data-player]');if(!el)return;
  const action=el.dataset.action;
+ if(action==='compareLowForm'){
+  const player=db.players.find(p=>String(p.id)===el.dataset.playerid);
+  const candidate=db.players.find(p=>String(p.id)===el.dataset.candidateid);
+  if(!player||!candidate)return;
+  state.tab='comparar';state.compareA=String(player.id);state.compareB=String(candidate.id);
+  state.position=el.dataset.position;render();window.scrollTo(0,0);return;
+ }
+ if(action==='importStage'){
+  const stage=el.dataset.stage;
+  if(!['preview','post','plantel'].includes(stage))return;
+  state.tab='importar';state.importStage=stage;render();window.scrollTo(0,0);return;
+ }
+ if(action==='openImportPreview'||action==='openImportPost'){
+  state.tab='importar';state.importStage=action==='openImportPreview'?'preview':'post';
+  render();window.scrollTo(0,0);return;
+ }
+ if(action==='deletePlayerRating'){
+  const match=db.matchHistory.find(m=>m.id===el.dataset.id);
+  if(!match?.playerRatings?.some(p=>p.playerId===el.dataset.playerid))return;
+  if(!confirm('Eliminar a nota deste jogador neste jogo?'))return;
+  match.playerRatings=sanitizePlayerMatchRatings(match.playerRatings.filter(p=>p.playerId!==el.dataset.playerid));
+  persist();render();notify('Nota removida do histórico.');return;
+ }
  if(action==='closeActualEleven'){
   state.actualElevenSuggestion=null;
   if(e.target.closest('.actual-eleven-modal')&&!e.target.classList.contains('close')&&e.target.dataset.action!=='closeActualEleven')return;
@@ -653,7 +758,7 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
  if(action==='parsePastedMatchReport'){
   try{
    state.reportDraft=parsePastedMatchReport($('matchReportPaste')?.value||'',db.club);
-   state.tab='resultados';render();notify('Texto analisado. Confirma o resultado e a formação antes de guardar.');
+   state.tab='importar';state.importStage='post';render();notify('Texto analisado. Confirma o resultado e a formação antes de guardar.');
   }catch(error){notify(error.message,true);}
   return;
  }
@@ -665,7 +770,7 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
  }
  if(action==='openTMUpcoming'){
   localStorage.removeItem(TM_CAPTURE_KEY);
-  state.tab='adversario';render();openTM('home');return;
+  state.tab='importar';state.importStage='preview';render();openTM('home');return;
  }
  if(action==='importActualElevenTM'){
   const match=db.matchHistory.find(m=>m.id===state.actualElevenMatch);
@@ -774,7 +879,7 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
  }
  if(action==='openTMMarket'){localStorage.removeItem(TM_CAPTURE_KEY);openTM('market');return;}
  if(action==='openTM'){localStorage.removeItem(TM_CAPTURE_KEY);openTM();return;}
- if(action==='openTMCalendar'){localStorage.removeItem(TM_CAPTURE_KEY);openTM('home');return;}
+ if(action==='openTMCalendar'){localStorage.removeItem(TM_CAPTURE_KEY);state.tab='importar';state.importStage='preview';render();openTM('home');return;}
  if(action==='openTMRival'){localStorage.removeItem(TM_CAPTURE_KEY);openTM('home');return;}
  if(action==='cancelRival'){state.rivalCandidate=null;render();return;}
  if(action==='acceptRival'){
@@ -785,7 +890,7 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
  }
  if(action==='clearRival'){if(!confirm('Apagar jogadores do adversário guardados localmente?'))return;db.rivalRoster=[];persist();render();return;}
  if(action==='parsePreviewText'){
-  try{db.preview=parsePreviewCapture({title:'Texto copiado do TM',text:$('previewPaste')?.value||''},db.club);persist();render();notify('Texto analisado. Confirma o próximo adversário.');}
+  try{db.preview=parsePreviewCapture({title:'Texto copiado do TM',text:$('previewPaste')?.value||''},db.club);state.tab='importar';state.importStage='preview';persist();render();notify('Texto analisado. Confirma o próximo adversário.');}
   catch(err){notify(err.message,true);}return;
  }
  if(action==='inspectSuggestion'||action==='compareFromDetail'){
@@ -804,6 +909,12 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
  if(action==='demo'||action==='clear'){if(!confirm('Substituir o plantel atual pelos jogadores de demonstração? Exporta antes os dados que pretendes conservar.'))return;db={...db,players:demoPlayers,demo:true,updated:null,club:''};state.tab='analise';state.formation='auto';persist();render();return;}
 }
 function onChange(e){
+ if(e.target.id==='formPlayerChoice'){
+  state.formPlayerId=e.target.value;render();return;
+ }
+ if(e.target.id==='ratingEvidenceMatch'){
+  state.ratingEvidenceMatchId=e.target.value;render();return;
+ }
  if(e.target.id==='reviewVenue'||e.target.id==='reviewLevel'){
   const key=e.target.id==='reviewVenue'?'reviewVenue':'reviewLevel';state[key]=e.target.value;render();return;
  }
@@ -831,6 +942,42 @@ function onChange(e){
  if(e.target.id==='devPosition'){state.devPosition=e.target.value;render();return;}
  if(e.target.id==='formationChoice'){state.formation=e.target.value;render();}if(e.target.id==='roleChoice'){state.position=e.target.value;state.compareA=null;state.compareB=null;render();}if(e.target.id==='compareA'||e.target.id==='compareB'){state[e.target.id]=e.target.value;render();}}
 function onSubmit(e){
+ if(e.target.id==='matchRatingEvidenceForm'){
+  e.preventDefault();
+  try{
+   const data=Object.fromEntries(new FormData(e.target).entries());
+   const match=db.matchHistory.find(m=>m.id===data.matchId);
+   const item=match?.reportEvidence?.ratings?.[Number(data.evidenceIndex)];
+   const player=db.players.find(p=>String(p.id)===data.playerId);
+   if(!match||!item||!player)throw Error('Confirma o jogo, a nota e o jogador do teu plantel.');
+   const origin=match.reportEvidence.sourceKind==='manual'?'texto-confirmado':'tm-confirmado';
+   const current=match.playerRatings||[];
+   if(current.some(r=>r.playerId===String(player.id))&&!confirm('Já existe uma nota deste jogador neste jogo. Substituir?'))return;
+   const parsed=normalizePlayerMatchRating({playerId:player.id,playerName:player.name,rating:item.rating,origin});
+   if(!current.some(r=>r.playerId===parsed.playerId)&&current.length>=30)throw Error('Limite de 30 classificações por jogo.');
+   match.playerRatings=sanitizePlayerMatchRatings([parsed,...current.filter(r=>r.playerId!==parsed.playerId)]);
+   state.ratingEvidenceMatchId=match.id;state.formPlayerId=String(player.id);
+   persist();render();notify('Classificação associada ao jogador e evolução atualizada.');
+  }catch(error){notify(error.message,true);}
+  return;
+ }
+ if(e.target.id==='matchRatingForm'){
+  e.preventDefault();
+  try{
+   const data=Object.fromEntries(new FormData(e.target).entries());
+   const match=db.matchHistory.find(x=>x.id===data.matchId);
+   const player=db.players.find(x=>String(x.id)===data.playerId);
+   if(!match||!player)throw Error('Seleciona um jogo e um jogador válido do plantel.');
+   const parsed=normalizePlayerMatchRating({playerId:player.id,playerName:player.name,rating:data.rating,origin:'manual'});
+   const previous=match.playerRatings||[];
+   if(previous.some(x=>x.playerId===parsed.playerId)&&!confirm('Já existe uma nota desse jogador para este jogo. Substituir?'))return;
+   if(!previous.some(x=>x.playerId===parsed.playerId)&&previous.length>=30)throw Error('Limite de 30 classificações por jogo.');
+   match.playerRatings=sanitizePlayerMatchRatings([parsed,...previous.filter(x=>x.playerId!==parsed.playerId)]);
+   persist();render();
+   notify('Nota individual guardada e evolução atualizada.');
+  }catch(error){notify(error.message,true);}
+  return;
+ }
  if(e.target.id==='matchReportForm'){
   e.preventDefault();
   const draft=state.reportDraft;
@@ -858,7 +1005,7 @@ function onSubmit(e){
     notes:data.notes||existing?.notes||'',reportEvidence:sanitizeMatchReportEvidence(draft)};
    const match=normalizeOwnMatch(raw);
    db.matchHistory=sanitizeOwnMatches([match,...db.matchHistory.filter(m=>m.id!==match.id)]);
-   state.reportDraft=null;persist();render();notify(existing?'Relatório anexado ao jogo existente.':'Resultado do relatório confirmado e guardado.');
+   state.reportDraft=null;state.tab='resultados';state.importStage='post';persist();render();notify(existing?'Relatório anexado ao jogo existente.':'Resultado confirmado. Podes agora guardar as notas individuais.');
   }catch(error){notify(error.message,true);}
   return;
  }

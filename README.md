@@ -1,3 +1,14 @@
+## V1.10.11 — Separador Importar TM e evolução individual (12/12/2026)
+
+- Novo separador de acesso **Importar TM** na barra inferior, com três áreas **Pré-jogo / Preview**, **Pós-jogo / Relatório** e **Plantel**; mantém intactos os importadores anteriores e os backups.
+- O Preview confirmado alimenta o Observador de adversários; o relatório pós-jogo exige verificação de data, clubes, resultado e formação antes de guardar. Os menus anteriores apontam para as novas áreas, sem duplicar grandes formulários.
+- **Evolução de jogadores:** guarda classificação individual TM (0–10, uma decimal), por jogador identificado com ID e por jogo. Mantém históricos antigos, limita 30 notas por jogo e permite corrigir e remover entradas.
+- A classificação detetada no texto do relatório pode ser associada manualmente a um jogador do teu plantel. Não inferimos nomes completos a partir de iniciais, nem misturamos automaticamente classificações dos dois clubes.
+- Duas últimas notas registadas inferiores a **5,0** em partidas distintas ativam alerta **Rever titularidade**; mostra candidatos elegíveis para a mesma posição ordenados pelo índice tático RJP, permitindo comparar com o titular. Não exclui, substitui ou altera a equipa no TM automaticamente.
+- Quando faltam dados de partidas intermédias, a aplicação não afirma que foram dois jogos consecutivos efetivamente disputados. Duas classificações são um sinal inicial, não evidência robusta de rendimento.
+- Notas do TM (0–10) e índices heurísticos próprios RJP (0–100) permanecem explicitamente separados; não recalibramos pesos automaticamente.
+- A interface continua disponível na APK pela atualização OTA e na WebApp. A assinatura Android original permanece por resolver, pelo que não se deve instalar uma APK com chave temporária por cima da aplicação existente.
+
 ## V1.10.10 — Importação alternativa WebApp e diagnóstico da assinatura (12/12/2026)
 
 - **Avaliação pós-jogo → Importar relatório → Colar o texto do relatório:** permite analisar texto copiado do TM na WebApp ou na APK, sem acesso à sessão do navegador. O resultado continua a exigir confirmação explícita, incluindo formação, casa/fora e golos. Texto colado fica marcado como **origem não verificada**, mesmo quando tem aparência de relatório oficial.

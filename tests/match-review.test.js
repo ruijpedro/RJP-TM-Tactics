@@ -139,3 +139,16 @@ test('não guarda evidência de fontes alheias ao TM',()=>{
  const value=normalizeOwnMatch({...base,reportEvidence:{sourceUrl:'https://example.org/',stats:{shots:{home:8,away:4}}}},{today:'2026-12-12'});
  assert.equal(value.reportEvidence,null);
 });
+
+test('o histórico guarda notas individuais sem perder relatórios, onze ou planos antigos',()=>{
+ const original={...base,planId:'plano',playerRatings:[
+  {playerId:'001',playerName:'João Simões',rating:4.7,origin:'manual'},
+  {playerId:'002',playerName:'Colega',rating:7.1,origin:'manual'}
+ ]};
+ const value=normalizeOwnMatch(original,{today:'2026-12-12'});
+ assert.equal(value.playerRatings.length,2);
+ assert.equal(value.playerRatings[0].rating,4.7);
+ assert.equal(value.planId,'plano');
+ assert.deepEqual(normalizeOwnMatch(base,{today:'2026-12-12'}).playerRatings,[]);
+ assert.equal(sanitizeOwnMatches([value],{today:'2026-12-12'})[0].playerRatings.length,2);
+});

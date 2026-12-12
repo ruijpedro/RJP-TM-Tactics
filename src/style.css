@@ -105,3 +105,23 @@
 .match-import-review details,.match-report-evidence{border:1px solid var(--border);border-radius:11px;padding:10px 12px;margin:12px 0}
 .match-import-review details summary,.match-report-evidence summary{cursor:pointer;font-weight:600}
 .match-import-review details .tiny,.match-report-evidence .tiny{overflow-wrap:anywhere}
+
+/* V1.10.11 — navegação Importar TM e evolução individual. */
+.bottom-nav{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scroll-snap-type:x proximity}
+.bottom-nav button{flex:0 0 73px;min-width:73px;scroll-snap-align:start;white-space:nowrap;font-size:10px}
+.import-stage-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.import-stage{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;padding:12px 6px;border-radius:12px;border:1px solid var(--border);background:#19362f;color:#c5ddce;cursor:pointer;min-width:0}
+.import-stage b{font-size:13px;font-weight:700;white-space:normal;text-align:center}
+.import-stage small{font-size:11px;opacity:.82}
+.import-stage.active{border-color:var(--accent);background:#285340;color:#edffe0}
+.import-hub-head{padding-bottom:10px}
+.form-alert-entry{border:1px solid #806c3b;border-left:3px solid #e6ad3e;border-radius:12px;background:rgba(230,173,62,.07);padding:13px;margin:12px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.form-alert-entry small{display:block;color:var(--muted);font-size:12px;line-height:1.55}
+.form-alert-entry>p{grid-column:1/-1;margin:0}
+.form-alert-entry strong{font-size:13px}
+.form-alert-entry button{margin-top:7px}
+.rating-evidence-import,.player-form-timeline{border-top:1px solid var(--border);margin-top:14px;padding-top:12px}
+.rating-evidence-import summary{cursor:pointer;font-weight:600}
+.player-form-timeline{margin-bottom:10px}
+.player-form-timeline select{width:100%;margin-top:6px}
+@media(max-width:540px){.import-stage-tabs{gap:5px}.import-stage{padding:10px 3px}.import-stage b{font-size:12px}.form-alert-entry{grid-template-columns:1fr}.form-alert-entry>p{grid-column:1}}

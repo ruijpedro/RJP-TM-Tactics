@@ -1,4 +1,5 @@
 import {sanitizeMatchReportEvidence} from './tm-match-report.js';
+import {sanitizePlayerMatchRatings} from './player-form.js';
 /**
  * Histórico de jogos da própria equipa. Indicadores descritivos, nunca
  * previsão causal nem reprodução do motor privado do Trophy Manager.
@@ -48,7 +49,7 @@ export function normalizeOwnMatch(raw,{today=new Date().toISOString().slice(0,10
   try{actualStarters=normalizeActualStarters(raw.actualStarters);}
   catch{ /* Dados de onze inválidos não podem eliminar o resultado de um jogo antigo. */ }
  }
- return {id,date,opponent,formation,venue,opponentLevel,gf,ga,notes:maxText(raw.notes,300),planId:maxText(raw.planId,95),actualStarters,reportEvidence:sanitizeMatchReportEvidence(raw.reportEvidence)};
+ return {id,date,opponent,formation,venue,opponentLevel,gf,ga,notes:maxText(raw.notes,300),planId:maxText(raw.planId,95),actualStarters,reportEvidence:sanitizeMatchReportEvidence(raw.reportEvidence),playerRatings:sanitizePlayerMatchRatings(raw.playerRatings)};
 }
 export function sanitizeOwnMatches(input,{today=new Date().toISOString().slice(0,10),limit=100}={}){
  if(!Array.isArray(input))return [];
