@@ -85,3 +85,9 @@
 .match-level-label{display:block;color:var(--muted);font-size:11px;margin-top:8px;max-width:230px}
 .match-level-label select{margin-top:4px;padding:7px 8px;min-height:32px;font-size:12px;width:100%;border-radius:8px}
 .match-stat .match-level-label{max-width:250px}
+
+/* V1.10.6 — auditoria pré/pós-jogo. */
+.match-plan-entry{border:1px solid var(--border);border-radius:11px;margin:9px 0;padding:11px 12px;background:rgba(255,255,255,.025)}
+.match-plan-entry summary{cursor:pointer;line-height:1.55;overflow-wrap:anywhere}
+.match-plan-entry summary small{display:block;color:var(--muted);font-size:11px}
+.match-plan-entry p{margin:9px 0;font-size:12px}

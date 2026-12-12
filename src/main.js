@@ -13,6 +13,7 @@ import {playerSnapshot,mergeSnapshot,snapshotsFor,progressionReport,sanitizeHist
 import {investmentCandidate,investmentAnalysis,sanitizeInvestmentList} from './investment.js';
 import {candidateSquadImpact} from './scouting.js';
 import {normalizeOwnMatch,sanitizeOwnMatches,ownMatchSummary} from './match-review.js';
+import {createMatchPlan,sanitizeMatchPlans,evaluateMatchPlans} from './match-plan.js';
 const STORAGE='rjp_tm_tactics_v1';
 const TMBridge=registerPlugin('TMBridge');
 let db;
@@ -32,6 +33,8 @@ if(!Array.isArray(db.investments))db.investments=[];
 db.investments=sanitizeInvestmentList(db.investments);
 if(!Array.isArray(db.matchHistory))db.matchHistory=[];
 db.matchHistory=sanitizeOwnMatches(db.matchHistory);
+if(!Array.isArray(db.matchPlans))db.matchPlans=[];
+db.matchPlans=sanitizeMatchPlans(db.matchPlans);
 const state={rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
 const $=id=>document.getElementById(id);
 const isNative=Capacitor.isNativePlatform();
@@ -78,6 +81,7 @@ function renderAnalysis(selected,all){
  <section class="gridpanels"><section class="panel"><div class="section-head"><h2>Melhores formações</h2></div><div class="formation-list">${all.slice(0,6).map((r,i)=>`<button data-form="${safe(r.name)}" class="formation-row ${selected.name===r.name?'chosen':''}"><span class="place">${i+1}º</span><strong>${safe(r.name)}</strong><div class="progress"><i style="width:${r.average}%"></i></div>${badge(r.average)}</button>`).join('')}</div></section>
  <section class="panel"><div class="section-head"><h2>Estilo sugerido</h2></div><p class="muted">Adequação ao perfil dos titulares (não é uma previsão do motor TM).</p><div class="styles-list">${advice.map((a,i)=>`<div class="style-row"><div><strong>${i===0?'★ ':''}${safe(a.name)}</strong><small>${safe(a.detail)}</small></div>${badge(a.score)}</div>`).join('')}</div><p class="tip">Mentalidade inicial: <b>${safe(preferredMentality(selected))}</b>. Confirma com a força e estilo do adversário.</p></section></section>
  ${renderFormationComparison(selected,all)}
+ ${renderPregamePlan(selected)}
  <section class="panel"><div class="section-head"><h2>Decisões do treinador</h2></div>
   ${selected.gaps.length?`<p>Posições com maior margem de melhoria:</p><div class="issue-list">${selected.gaps.map(s=>`<div class="issue"><span>⚠ ${safe(s.position)}</span><div><strong>${safe(s.player.name)}</strong><small>Índice ${num(s.score)} · adequação ${Math.round(suitability(s.player,s.position)*100)}%</small></div></div>`).join('')}</div>`:'<p>Não se destacam posições abaixo do limiar indicativo de 55 pontos com esta formação.</p>'}
   <h3>Possíveis mudanças de posição</h3>
@@ -127,6 +131,17 @@ function renderSquad(){
  const rank=rankByPosition(db.players,state.position);
  return `<section class="panel"><div class="section-head"><div><h1>Plantel</h1><p>${db.players.length} jogadores · ordenação por posição</p></div><button class="btn tinybtn" data-action="add">+ Jogador</button></div><label for="roleChoice" class="form-label">Classificar jogadores para:</label><select class="select" id="roleChoice">${POSITIONS.map(p=>`<option value="${p}" ${state.position===p?'selected':''}>${p}</option>`).join('')}</select><div class="player-list">${rank.map((x,i)=>`<button class="player-row" data-player="${safe(x.player.id)}"><span class="row-num">${i+1}</span><div class="player-col"><b>${safe(x.player.name)}</b><small>${safe(x.player.fp)} · ${x.player.age||'?'} anos · ${foreignStatus(x.player,db.clubCountry)===true?"🌍 Estrangeiro":foreignStatus(x.player,db.clubCountry)===false?"Nacional":"⚠ País por confirmar"} · rotina ${x.player.routine}${unavailableReason(x.player)==='lesionado'?' · lesionado':''}</small></div><div class="player-score">${badge(x.score)}<small>adequação ${Math.round(x.adapt*100)}%</small></div></button>`).join('')}</div></section>`;
 }
+function renderPregamePlan(selected){
+ const today=new Date().toISOString().slice(0,10);
+ return `<section class="panel"><div class="section-head"><div><h2>Plano pré-jogo</h2><p>Guarda o onze recomendado antes de jogar e compara-o depois com o resultado.</p></div></div>
+ <p>Formação selecionada: <b>${safe(selected.name)}</b> · índice previsto ${num(selected.average)}/100 · 11 titulares.
+ Este valor é uma estimativa própria, não uma probabilidade de vencer.</p>
+ <form id="pregamePlanForm"><div class="form-grid">
+ <label>Próximo adversário<input name="opponent" maxlength="95" placeholder="Clube adversário" required /></label>
+ <label>Data do jogo<input type="date" name="matchDate" min="${today}" value="${today}" required /></label>
+ </div><button class="btn primary" type="submit">Guardar recomendação e onze</button></form>
+ <p class="tiny">O plano guarda a lista de jogadores e os índices calculados neste momento. Não altera qualquer tática ou jogador no TM.</p></section>`;
+}
 /** Jogos da própria equipa, independentes do observador de adversários. */
 function renderOwnMatches(formations){
  const summary=ownMatchSummary(db.matchHistory,{venue:state.reviewVenue,opponentLevel:state.reviewLevel});
@@ -138,6 +153,9 @@ function renderOwnMatches(formations){
  const levelLabels={todos:'Todos os adversários',...strengthLabels};
  const value=n=>n==null?'—':num(n);
  const rows=summary.formations.map(r=>`<div class="match-stat"><div><b>${safe(r.formation)}</b><small>${r.games} jogos · ${r.wins}V / ${r.draws}E / ${r.losses}D${r.sampleSufficient?'':' · amostra curta'}</small></div><div><b>${value(r.ppg)} pts/jogo</b><small>Saldo ${r.goalsDifference>0?'+':''}${r.goalsDifference} · ${value(r.gdPerGame)} golos/jogo</small></div></div>`).join('');
+ const report=evaluateMatchPlans(db.matchPlans,db.matchHistory);
+ const usedPlanIds=new Set(db.matchHistory.map(m=>m.planId).filter(Boolean));
+ const selectablePlans=db.matchPlans.filter(p=>!usedPlanIds.has(p.id));
  const history=db.matchHistory.map(m=>`<div class="match-stat"><div><b>${safe(m.date)} · ${safe(m.opponent)}</b><small>${safe(m.formation)} · ${safe(m.venue)} · ${m.gf>m.ga?'Vitória':m.gf===m.ga?'Empate':'Derrota'}</small><label class="match-level-label">Força do adversário<select data-match-level="${safe(m.id)}" aria-label="Força do adversário ${safe(m.opponent)}"><option value="desconhecido" ${m.opponentLevel==='desconhecido'?'selected':''}>Por classificar</option><option value="superior" ${m.opponentLevel==='superior'?'selected':''}>Mais forte</option><option value="equivalente" ${m.opponentLevel==='equivalente'?'selected':''}>Força semelhante</option><option value="inferior" ${m.opponentLevel==='inferior'?'selected':''}>Mais fraco</option></select></label>${m.notes?`<small>${safe(m.notes)}</small>`:''}</div><div class="match-result"><b>${m.gf}–${m.ga}</b><button type="button" class="btn danger tinybtn" data-action="deleteOwnMatch" data-id="${safe(m.id)}">Apagar</button></div></div>`).join('');
  return `<section class="panel"><div class="section-head"><div><h1>Resultados reais</h1><p>Histórico da tua equipa e desempenho observado por formação.</p></div><button class="btn" data-tab="analise">← Análise</button></div>
   <div class="match-kpis"><div><small>Jogos na seleção</small><b>${summary.total.games} / ${summary.allTotal.games}</b></div><div><small>V / E / D</small><b>${summary.total.wins} / ${summary.total.draws} / ${summary.total.losses}</b></div><div><small>Pontos/jogo</small><b>${value(summary.total.ppg)}</b></div><div><small>Golos +/−</small><b>${summary.total.gf} / ${summary.total.ga}</b></div></div>
@@ -149,13 +167,20 @@ function renderOwnMatches(formations){
     <label>Formação utilizada<input name="formation" list="knownFormations" value="${safe(first)}" maxlength="45" required /><datalist id="knownFormations">${options.map(n=>`<option value="${safe(n)}"></option>`).join('')}</datalist></label>
     <label>Local<select name="venue"><option value="casa">Casa</option><option value="fora">Fora</option><option value="neutro">Neutro</option></select></label>
     <label>Força estimada do adversário<select name="opponentLevel"><option value="desconhecido">Por classificar</option><option value="superior">Mais forte</option><option value="equivalente">Força semelhante</option><option value="inferior">Mais fraco</option></select></label>
+    <label>Plano pré-jogo (facultativo)<select name="planId"><option value="">Sem plano associado</option>${selectablePlans.map(p=>`<option value="${safe(p.id)}">${safe(p.matchDate)} · ${safe(p.opponent)} · ${safe(p.formation)}</option>`).join('')}</select></label>
     <label>Golos marcados<input name="gf" type="number" min="0" max="30" value="0" required /></label>
     <label>Golos sofridos<input name="ga" type="number" min="0" max="30" value="0" required /></label>
    </div>
-   <p class="tiny">A força do adversário é uma classificação subjetiva. Se não tiveres fundamento, escolhe «Por classificar».</p>
+   <p class="tiny">Associa o plano que realmente preparaste para este jogo; só assim poderemos comparar o recomendado com o utilizado. A força do adversário é uma classificação subjetiva. Se não tiveres fundamento, escolhe «Por classificar».</p>
    <label>Notas (facultativas)<textarea name="notes" rows="2" maxlength="300" placeholder="Rotação, expulsões, lesões e circunstâncias relevantes"></textarea></label>
    <button type="submit" class="btn primary">Guardar resultado</button>
   </form></section>
+  <section class="panel"><h2>Auditoria das recomendações</h2>
+   <div class="match-kpis"><div><small>Planos guardados</small><b>${report.total}</b></div><div><small>Resultados associados</small><b>${report.linked}</b></div><div><small>Formação seguida</small><b>${report.followed}</b></div><div><small>Formação alterada</small><b>${report.changed}</b></div></div>
+   ${report.rows.slice(0,8).map(x=>`<div class="match-stat"><div><b>${safe(x.matchDate)} · ${safe(x.opponent)}</b><small>Recomendação: ${safe(x.recommended)} (${num(x.indexAtDecision)}/100) · utilizada: ${safe(x.used)}</small></div><div><b>${safe(x.result)}</b><small>${x.followedFormation?'Formação seguida':'Formação diferente'}</small></div></div>`).join('')||'<p class="muted">Guarda um plano antes do jogo e associa-o ao resultado real.</p>'}
+   <p class="tiny">${safe(report.note)} O resultado não valida diretamente o índice do motor e não altera as ponderações dos atributos.</p>
+   <h3>Planos registados</h3>${db.matchPlans.slice(0,12).map(p=>`<details class="match-plan-entry"><summary><b>${safe(p.matchDate)} · ${safe(p.opponent)}</b><small>${safe(p.formation)} · ${num(p.index)}/100 ${usedPlanIds.has(p.id)?'· associado':'· por associar'}</small></summary><p class="tiny">Onze recomendado: ${p.starters.map(x=>safe(x.name)+' ('+safe(x.position)+')').join(' · ')}</p>${!usedPlanIds.has(p.id)?`<button class="btn danger tinybtn" data-action="deleteMatchPlan" data-id="${safe(p.id)}">Apagar plano</button>`:''}</details>`).join('')||'<p class="muted">Ainda não existem planos pré-jogo.</p>'}
+  </section>
   <section class="panel"><h2>Formações utilizadas</h2>
    <div class="form-grid"><label>Local de jogo<select id="reviewVenue">${Object.entries(venueLabels).map(([v,label])=>`<option value="${v}" ${state.reviewVenue===v?'selected':''}>${label}</option>`).join('')}</select></label><label>Força do adversário<select id="reviewLevel">${Object.entries(levelLabels).map(([v,label])=>`<option value="${v}" ${state.reviewLevel===v?'selected':''}>${label}</option>`).join('')}</select></label></div>
    ${rows||'<p class="muted">Sem jogos neste contexto. Altera os filtros ou regista novos resultados.</p>'}
@@ -469,7 +494,7 @@ function bindInputFile(){
    const d=parsed.data;const players=normalizeRoster(d.players);
    if(!confirm(`Restaurar ${players.length} jogadores e o histórico? Substituirá os dados atuais desta instalação.`))return;
    db={...d,players,formations:Array.isArray(d.formations)?d.formations.map(x=>{try{return validateCustomFormation(x);}catch{return null;}}).filter(Boolean).slice(0,30):[],
-    progressHistory:sanitizeHistory(d.progressHistory,new Set(players.map(p=>p.id))),investments:sanitizeInvestmentList(d.investments),matchHistory:sanitizeOwnMatches(d.matchHistory),demo:!!d.demo,maxForeigners:Number.isInteger(d.maxForeigners)&&d.maxForeigners>=0&&d.maxForeigners<=11?d.maxForeigners:5};
+    progressHistory:sanitizeHistory(d.progressHistory,new Set(players.map(p=>p.id))),investments:sanitizeInvestmentList(d.investments),matchHistory:sanitizeOwnMatches(d.matchHistory),matchPlans:sanitizeMatchPlans(d.matchPlans),demo:!!d.demo,maxForeigners:Number.isInteger(d.maxForeigners)&&d.maxForeigners>=0&&d.maxForeigners<=11?d.maxForeigners:5};
    if(!db.opponent||!Array.isArray(db.opponent.matches))db.opponent=emptyOpponent();
    if(!Array.isArray(db.rivalRoster))db.rivalRoster=[];
    state.tab='analise';state.formation='auto';state.devPlayer='';state.detail=null;state.edit=null;persist();render();notify('Backup completo restaurado.');
@@ -504,6 +529,12 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
  if(el.dataset.tab){state.tab=el.dataset.tab;state.detail=null;state.edit=null;render();window.scrollTo(0,0);return;}
  if(el.dataset.form){state.formation=el.dataset.form;state.tab='analise';render();return;}
  if(el.dataset.player){state.detail=el.dataset.player;render();return;}
+ if(action==='deleteMatchPlan'){
+  const id=el.dataset.id;
+  if(db.matchHistory.some(m=>m.planId===id)){notify('O plano já está associado a um resultado. Mantém-no para preservar o histórico.',true);return;}
+  if(!confirm('Eliminar este plano pré-jogo ainda não utilizado?'))return;
+  db.matchPlans=db.matchPlans.filter(p=>p.id!==id);persist();render();notify('Plano eliminado.');return;
+ }
  if(action==='deleteOwnMatch'){
   if(!confirm('Eliminar este resultado do histórico?'))return;
   db.matchHistory=db.matchHistory.filter(m=>m.id!==el.dataset.id);
@@ -638,12 +669,33 @@ function onChange(e){
  if(e.target.id==='devPosition'){state.devPosition=e.target.value;render();return;}
  if(e.target.id==='formationChoice'){state.formation=e.target.value;render();}if(e.target.id==='roleChoice'){state.position=e.target.value;state.compareA=null;state.compareB=null;render();}if(e.target.id==='compareA'||e.target.id==='compareB'){state[e.target.id]=e.target.value;render();}}
 function onSubmit(e){
+ if(e.target.id==='pregamePlanForm'){
+  e.preventDefault();
+  const data=Object.fromEntries(new FormData(e.target).entries());
+  const today=new Date().toISOString().slice(0,10);
+  if(String(data.matchDate||'')<today){notify('Guarda um plano para hoje ou para um jogo futuro.',true);return;}
+  const options={maxForeigners:db.maxForeigners,clubCountry:db.clubCountry};
+  const candidates=compareFormations(db.players,db.formations,options);
+  const chosen=state.formation==='auto'?candidates[0]:candidates.find(x=>x.name===state.formation)||candidates[0];
+  try{
+   const plan=createMatchPlan({id:'rjp-plan-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),opponent:data.opponent,matchDate:data.matchDate,lineup:chosen});
+   db.matchPlans=sanitizeMatchPlans([plan,...db.matchPlans]);
+   persist();state.tab='resultados';render();notify('Onze recomendado guardado para comparação pós-jogo.');
+  }catch(error){notify(error.message,true);}
+  return;
+ }
  if(e.target.id==='ownMatchForm'){
   e.preventDefault();
   const raw=Object.fromEntries(new FormData(e.target).entries());
   raw.id='own-'+Date.now()+'-'+Math.random().toString(36).slice(2,7);
   try{
    const match=normalizeOwnMatch(raw);
+   if(match.planId){
+    const plan=db.matchPlans.find(x=>x.id===match.planId);
+    if(!plan)throw Error('Plano pré-jogo inexistente.');
+    if(db.matchHistory.some(m=>m.planId===match.planId))throw Error('Este plano já está associado a outro jogo.');
+    if(plan.matchDate!==match.date)throw Error('A data do resultado não coincide com o plano selecionado.');
+   }
    db.matchHistory=sanitizeOwnMatches([match,...db.matchHistory]);
    persist();render();notify('Resultado guardado. Estatísticas atualizadas.');
   }catch(error){notify(error.message,true);}

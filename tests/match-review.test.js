@@ -93,3 +93,12 @@ test('interface inclui editor dos jogos antigos, filtros e preserva backup',()=>
  assert.match(source,/id="reviewLevel"/);
  assert.match(source,/matchHistory:sanitizeOwnMatches\(d\.matchHistory\)/);
 });
+
+test('registo pós-jogo antigo sem plano permanece válido; plano opcional é conservado',()=>{
+ const old=normalizeOwnMatch(base,{today:'2026-12-12'});
+ assert.equal(old.planId,'');
+ const newer=normalizeOwnMatch({...base,planId:'rjp-plan-123'},{today:'2026-12-12'});
+ assert.equal(newer.planId,'rjp-plan-123');
+ const sanitized=sanitizeOwnMatches([newer],{today:'2026-12-12'});
+ assert.equal(sanitized[0].planId,'rjp-plan-123');
+});
