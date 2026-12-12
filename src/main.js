@@ -1,7 +1,9 @@
+import {parseMarketProfile} from './market-profile.js';
+import {APP_VERSION,confirmOtaReady,checkOtaUpdate,installOtaUpdate} from './ota.js';
 import './style.css';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { demoPlayers } from './demo.js';
-import { FORMATIONS,POSITIONS,LABELS,OUT_SKILLS,GK_SKILLS,normalizePlayer,normalizeRoster,compareFormations,analyzeFormation,rankByPosition,styleAdvice,preferredMentality,suitability,comparePlayersForPosition,suggestPositions,teamPositionSuggestions,POSITION_NAMES,parsePositions,combinedFormations,validateCustomFormation,positionsByLine,foreignStatus } from './analysis.js';
+import { FORMATIONS,POSITIONS,LABELS,OUT_SKILLS,GK_SKILLS,normalizePlayer,normalizeRoster,compareFormations,analyzeFormation,rankByPosition,styleAdvice,preferredMentality,suitability,comparePlayersForPosition,suggestPositions,teamPositionSuggestions,POSITION_NAMES,parsePositions,combinedFormations,validateCustomFormation,positionsByLine,foreignStatus,availabilitySummary,unavailableReason,playerPositionProfile,compareFormationLineups } from './analysis.js';
 import { importText,downloadRoster } from './import.js';
 import { LEVELS,trainingPlan,recruitmentProfile,marketShortlist } from './development.js';
 import { emptyOpponent,normalizeOpponentGame,normalizeOpponent,scoutNextMatch,OPPONENT_STYLES,OPPONENT_MENTALITIES,ATTACK_DIRECTIONS } from './opponent.js';
@@ -9,6 +11,7 @@ import { parsePreviewCapture } from './preview.js';
 import {predictRival,compareWithRival,rivalGamePlan} from './rival.js';
 import {playerSnapshot,mergeSnapshot,snapshotsFor,progressionReport,sanitizeHistory} from './progression.js';
 import {investmentCandidate,investmentAnalysis,sanitizeInvestmentList} from './investment.js';
+import {candidateSquadImpact} from './scouting.js';
 const STORAGE='rjp_tm_tactics_v1';
 const TMBridge=registerPlugin('TMBridge');
 let db;
@@ -39,7 +42,7 @@ function render(){
  const result=compareFormations(db.players,db.formations,quotaOptions);let selection=result[0]||null;
  if(state.formation!=='auto')selection=result.find(r=>r.name===state.formation)||selection;
  $('app').innerHTML=`
- <header class="topbar"><div class="brand"><img src="./icons/icon.svg" alt=""/><div><strong>RJP TM <em>TACTICS</em></strong><small>ASSISTENTE DE TREINADOR · V1.9.0</small></div></div><button class="top-action" data-action="openTM" title="Abrir Trophy Manager">↗ <span>Jogar TM</span></button></header>
+ <header class="topbar"><div class="brand"><img src="./icons/icon.svg" alt=""/><div><strong>RJP TM <em>TACTICS</em></strong><small>ASSISTENTE DE TREINADOR · V${safe(APP_VERSION)}</small></div></div><button class="top-action" id="otaCheck" title="Verificar atualização">↻ Atualizar</button><button class="top-action" data-action="openTM" title="Abrir Trophy Manager">↗ <span>Jogar TM</span></button></header>
  <main class="main">
   <section class="topnote ${db.demo?'demo':'real'}"><span class="dot"></span>${db.demo?'MODO DEMONSTRAÇÃO — 23 jogadores fictícios':safe(db.club||'PLANTEL IMPORTADO')+' · '+db.players.length+' jogadores'}<span class="small">${db.demo?'Importa o teu plantel real para obter recomendações úteis.':db.updated?'Atualizado '+new Date(db.updated).toLocaleString('pt-PT'):''}</span></section>
   ${state.tab==='analise'?renderAnalysis(selection,result):state.tab==='plantel'?renderSquad():state.tab==='comparar'?renderCompare():state.tab==='taticas'?renderTactics():state.tab==='desenvolver'?renderDevelopment():state.tab==='adversario'?renderOpponent(result):state.tab==='investir'?renderInvestments():state.tab==='importar'?renderImport():renderSettings()}
@@ -58,9 +61,10 @@ function renderAnalysis(selected,all){
  const bench=selected.bench||[];
  const unknown=db.players.filter(p=>foreignStatus(p,db.clubCountry)===null).length;
  const advice=styleAdvice(selected);
+ const availability=availabilitySummary(db.players);
  return `
  ${unknown?`<section class="panel quota-alert"><b>⚠ Nacionalidades por confirmar: ${unknown}</b><p>As recomendações são provisórias até completares a nacionalidade ou a classificação de cada jogador no separador Plantel. Não consideramos os desconhecidos como estrangeiros nesta simulação.</p><button class="btn" data-tab="plantel">Classificar jogadores →</button></section>`:''}
- <section class="hero"><div class="eyebrow">MOTOR DE DECISÃO · NÃO OFICIAL TM</div><h1>O teu melhor <span>onze</span></h1><p>Comparação de ${all.length} formações, com atribuição global dos jogadores a cada posição.</p><div class="hero-stats"><div><small>Formação recomendada</small><strong>${safe(all[0].name)}</strong></div><div><small>Índice da formação</small><strong>${num(all[0].average)} <sup>/100</sup></strong></div><div><small>Disponíveis</small><strong>${db.players.filter(p=>!p.excluded&&!p.inj&&(!p.ban||p.ban==='g')).length}</strong></div></div></section>
+ <section class="hero"><div class="eyebrow">MOTOR DE DECISÃO · NÃO OFICIAL TM</div><h1>O teu melhor <span>onze</span></h1><p>Comparação de ${all.length} formações, com atribuição global dos jogadores a cada posição.</p><div class="hero-stats"><div><small>Formação recomendada</small><strong>${safe(all[0].name)}</strong></div><div><small>Índice da formação</small><strong>${num(all[0].average)} <sup>/100</sup></strong></div><div><small>Disponíveis</small><strong>${availability.available}</strong></div></div><p class='tiny'>Plantel ${availability.total} · indisponíveis: ${availability.lesionado} por lesão, ${availability.suspenso} por suspensão, ${availability.excluido} excluídos. A contagem segue a mesma regra do onze.</p></section>
  <section class="panel"><div class="section-head"><div><h2>Onze ideal</h2><p>Otimização por qualidade, adaptação, rotina, condição e limite de estrangeiros</p></div></div>
   <label class="form-label" for="formationChoice">Formação a analisar</label><select id="formationChoice" class="select"><option value="auto" ${state.formation==='auto'?'selected':''}>✨ Melhor formação automática</option>${all.map(a=>`<option value="${safe(a.name)}" ${state.formation===a.name?'selected':''}>${safe(a.name)} · ${num(a.average)}</option>`).join('')}</select><div class="row-buttons tactics-cta"><button class="btn primary" data-action="newTactic">＋ Criar tática livre</button><button class="btn" data-tab="taticas">Gerir táticas guardadas</button></div>
   <div class="field"><div class="field-lines"><i></i><i></i><i></i></div>${renderPitch(selected.starters)}</div>
@@ -70,6 +74,7 @@ function renderAnalysis(selected,all){
  </section>
  <section class="gridpanels"><section class="panel"><div class="section-head"><h2>Melhores formações</h2></div><div class="formation-list">${all.slice(0,6).map((r,i)=>`<button data-form="${safe(r.name)}" class="formation-row ${selected.name===r.name?'chosen':''}"><span class="place">${i+1}º</span><strong>${safe(r.name)}</strong><div class="progress"><i style="width:${r.average}%"></i></div>${badge(r.average)}</button>`).join('')}</div></section>
  <section class="panel"><div class="section-head"><h2>Estilo sugerido</h2></div><p class="muted">Adequação ao perfil dos titulares (não é uma previsão do motor TM).</p><div class="styles-list">${advice.map((a,i)=>`<div class="style-row"><div><strong>${i===0?'★ ':''}${safe(a.name)}</strong><small>${safe(a.detail)}</small></div>${badge(a.score)}</div>`).join('')}</div><p class="tip">Mentalidade inicial: <b>${safe(preferredMentality(selected))}</b>. Confirma com a força e estilo do adversário.</p></section></section>
+ ${renderFormationComparison(selected,all)}
  <section class="panel"><div class="section-head"><h2>Decisões do treinador</h2></div>
   ${selected.gaps.length?`<p>Posições com maior margem de melhoria:</p><div class="issue-list">${selected.gaps.map(s=>`<div class="issue"><span>⚠ ${safe(s.position)}</span><div><strong>${safe(s.player.name)}</strong><small>Índice ${num(s.score)} · adequação ${Math.round(suitability(s.player,s.position)*100)}%</small></div></div>`).join('')}</div>`:'<p>Não se destacam posições abaixo do limiar indicativo de 55 pontos com esta formação.</p>'}
   <h3>Possíveis mudanças de posição</h3>
@@ -117,7 +122,22 @@ function renderPitch(starters){
 }
 function renderSquad(){
  const rank=rankByPosition(db.players,state.position);
- return `<section class="panel"><div class="section-head"><div><h1>Plantel</h1><p>${db.players.length} jogadores · ordenação por posição</p></div><button class="btn tinybtn" data-action="add">+ Jogador</button></div><label for="roleChoice" class="form-label">Classificar jogadores para:</label><select class="select" id="roleChoice">${POSITIONS.map(p=>`<option value="${p}" ${state.position===p?'selected':''}>${p}</option>`).join('')}</select><div class="player-list">${rank.map((x,i)=>`<button class="player-row" data-player="${safe(x.player.id)}"><span class="row-num">${i+1}</span><div class="player-col"><b>${safe(x.player.name)}</b><small>${safe(x.player.fp)} · ${x.player.age||'?'} anos · ${foreignStatus(x.player,db.clubCountry)===true?"🌍 Estrangeiro":foreignStatus(x.player,db.clubCountry)===false?"Nacional":"⚠ País por confirmar"} · rotina ${x.player.routine}${x.player.inj?' · lesionado':''}</small></div><div class="player-score">${badge(x.score)}<small>adequação ${Math.round(x.adapt*100)}%</small></div></button>`).join('')}</div></section>`;
+ return `<section class="panel"><div class="section-head"><div><h1>Plantel</h1><p>${db.players.length} jogadores · ordenação por posição</p></div><button class="btn tinybtn" data-action="add">+ Jogador</button></div><label for="roleChoice" class="form-label">Classificar jogadores para:</label><select class="select" id="roleChoice">${POSITIONS.map(p=>`<option value="${p}" ${state.position===p?'selected':''}>${p}</option>`).join('')}</select><div class="player-list">${rank.map((x,i)=>`<button class="player-row" data-player="${safe(x.player.id)}"><span class="row-num">${i+1}</span><div class="player-col"><b>${safe(x.player.name)}</b><small>${safe(x.player.fp)} · ${x.player.age||'?'} anos · ${foreignStatus(x.player,db.clubCountry)===true?"🌍 Estrangeiro":foreignStatus(x.player,db.clubCountry)===false?"Nacional":"⚠ País por confirmar"} · rotina ${x.player.routine}${unavailableReason(x.player)==='lesionado'?' · lesionado':''}</small></div><div class="player-score">${badge(x.score)}<small>adequação ${Math.round(x.adapt*100)}%</small></div></button>`).join('')}</div></section>`;
+}
+function renderFormationComparison(selected,all){
+ const alternate=all.find(x=>x.name!==selected.name);
+ if(!alternate)return '';
+ const insight=compareFormationLineups(selected,alternate);
+ if(!insight)return '';
+ const fmt=(entry)=>entry.count?num(entry.average)+'/100 ('+entry.count+' jog.)':'—';
+ const sectors=insight.sectors.map(row=>'<div class="tactical-sector"><b>'+safe(row.name)+'</b><span>'+fmt(row.current)+' → '+fmt(row.other)+'</span></div>').join('');
+ const names=(list)=>list.length?list.map(safe).join(', '):'Nenhuma troca de jogadores';
+ const delta=insight.delta>0?'+':'';
+ return '<section class="panel"><div class="section-head"><h2>Comparação tática</h2><p>'+safe(selected.name)+' vs '+safe(alternate.name)+'</p></div>'
+  +'<p>Variação da média do onze: <b>'+delta+num(insight.delta)+' pontos</b>. Compara a equipa escalada em cada formação.</p>'
+  +'<p><b>Entram:</b> '+names(insight.entering)+'</p><p><b>Saem:</b> '+names(insight.leaving)+'</p>'
+  +'<h3>Qualidade por setor</h3><div class="tactical-sectors">'+sectors+'</div>'
+  +'<p class="tiny">Médias heurísticas dos titulares por setor. Setores com diferente número de jogadores não são diretamente equivalentes. Não representa uma previsão de vitória.</p></section>';
 }
 function renderChangeSummary(){
  const proposals=teamPositionSuggestions(db.players,{max:4});
@@ -229,12 +249,31 @@ function renderInvestments(){
  const money=v=>Number(v||0).toLocaleString('pt-PT',{maximumFractionDigits:0});
  const list=db.investments||[];
  const reports=list.map(c=>investmentAnalysis(c));
- const cards=reports.map(({candidate:c,best,favourite,compatible,economy,decision,notes,discount,target,training})=>{
+ const cards=reports.map(({candidate:c,best,favourite,compatible,economy,bid,scout,decision,notes,discount,target,training,positions,technical})=>{
+  const impact=candidateSquadImpact(c,db.demo?[]:db.players);
+  const upgrades=impact.roles.filter(x=>x.improvement!==null&&x.improvement>=3&&x.fit>=70).slice(0,3);
+  const comparisons=impact.roles.filter(x=>x.benchmark&&x.fit>=70).slice(0,4);
   const safeId=safe(c.id);
   const future=economy.mid?`${economy.mid.net>=0?'+':''}${money(economy.mid.net)} · ROI ${economy.mid.roi==null?'—':num(economy.mid.roi)+'%'}`:'Sem estimativa de venda';
   return `<article class="market-invest-card">
    <div class="section-head"><div><h3>${safe(c.name)}</h3><p>${safe(c.fp)} · ${c.age||'?'} anos · compra ${money(c.buy)}</p></div><span class="change-pill">${safe(decision)}</span></div>
-   <div class="market-invest-metrics"><div><small>Melhor posição estimada</small><b>${best?safe(best.pos)+' · '+num(best.effective)+'/100':'Sem atributos'}</b></div><div><small>Origem / favorita</small><b>${favourite?safe(favourite.pos)+' · '+num(favourite.effective)+'/100':'Por confirmar'}</b></div><div><small>Ponto de equilíbrio</small><b>${economy.breakEven===null?'Sem valor':money(economy.breakEven)}</b></div><div><small>Venda intermédia</small><b class="${economy.mid?.net>=0?'potential-profit':'potential-loss'}">${future}</b></div></div>
+   <div class="market-invest-metrics"><div><small>Melhor posição estimada</small><b>${best?safe(best.pos)+' · '+num(best.effective)+'/100':'Sem atributos'}</b></div><div><small>Origem / favorita</small><b>${favourite?safe(favourite.pos)+' · '+num(favourite.effective)+'/100':'Por confirmar'}</b></div><div><small>Ponto de equilíbrio</small><b>${economy.breakEven===null?'Sem valor':money(economy.breakEven)}</b></div><div><small>Lucro previsto na revenda</small><b class="${economy.mid?.net>=0?'potential-profit':'potential-loss'}">${future}</b></div></div>
+   <div class="market-invest-metrics"><div><small>Preço ideal de compra</small><b>${bid.ideal===null?'Sem estimativa':money(bid.ideal)}</b></div><div><small>Licitação máxima · ROI ${num(c.targetRoi)}%</small><b>${bid.maximum===null?'Sem estimativa':money(bid.maximum)}</b></div><div><small>Teto sem prejuízo</small><b>${bid.breakEven===null?'Sem estimativa':money(bid.breakEven)}</b></div></div>
+   <div class="market-invest-metrics"><div><small>Fecho do leilão</small><b>${safe(c.auctionDate||'Por confirmar')}</b></div><div><small>Data prevista de revenda</small><b>${safe(c.resaleDate||'Por definir')}</b></div><div><small>Valor bruto previsto de venda</small><b>${c.saleMid?money(c.saleMid):'Sem estimativa'}</b></div></div>
+   <p class="tip"><b>${safe(bid.status)}</b> · ${safe(bid.basis||'Introduz um cenário de revenda')} · Confiança: ${safe(bid.confidence||'Insuficiente')} · estimativa condicionada aos custos e referência de mercado.</p>
+   <div class="market-squad-comparison"><h4>Características e reconversão posicional</h4>
+   <p class="tiny">ASI: ${c.asi||'—'} · REC: ${c.rec||'—'} · Rotina: ${c.routine||'—'}</p>
+   <div class="market-list">${positions.slice(0,5).map(p=>`<div class="market-skill"><span><b>${safe(p.pos)} · ${safe(p.label)}</b><small>${p.natural?'Natural':'Alternativa'} · adaptação estimada ${Math.round(p.fit*100)}%</small></span><b>${num(p.effective)}/100</b></div>`).join('')}</div>
+   ${technical&&favourite&&technical.technical>favourite.technical?`<p class="tip"><b>Reconversão a estudar: ${safe(technical.pos)}</b> · índice técnico ${num(technical.technical)} contra ${num(favourite.technical)} na posição natural. ${technical.fit<.7?'Compatibilidade baixa: não recomendar como titular imediato.':'Testar adequação e treino antes de decidir.'}</p>`:'<p class="tiny">Sem vantagem técnica demonstrada para reconversão.</p>'}
+   <details><summary>Atributos importados</summary><div class="market-list">${[...new Set(parsePositions(c.fp).includes('GK')?GK_SKILLS:OUT_SKILLS)].map(k=>`<div class="market-skill"><span>${safe(LABELS[k]||k)}</span><b>${c[k]||'—'}</b></div>`).join('')}</div></details>
+   </div>
+   <div class="market-squad-comparison"><h4>Relatório do olheiro</h4><p class="tiny">Potencial: ${c.scoutPotential??'Desconhecido'} · ${safe(scout.confidence)}</p>${scout.risks.map(x=>`<p class="tiny">${safe(x)}</p>`).join('')}${scout.avoidGrowthInvestment?'<p class="warning"><b>Não recomendado para investimento em evolução.</b> O teto financeiro não é autorização de compra; confirma o relatório.</p>':''}</div>
+   <div class="market-squad-comparison"><h4>Impacto na tua equipa · 3-2-3-1-1</h4>
+   ${db.demo?'<p class="tiny">Importa o teu plantel real para obter comparações.</p>':
+    upgrades.length?`<p class="tip"><b>Pode melhorar o onze:</b> ${upgrades.map(x=>safe(x.pos)+' (+ '+num(x.improvement)+' pontos face ao jogador de referência)').join(' · ')}</p>`:
+    '<p class="tiny">Sem melhoria clara de titularidade nesta análise posicional. Pode ser útil para rotação ou desenvolvimento.</p>'}
+   ${comparisons.map(x=>`<p class="tiny"><b>${safe(x.pos)}</b> · candidato ${num(x.candidateScore)} / 100 · referência ${safe(x.benchmark.name)} ${num(x.benchmark.score)} / 100 · diferença ${x.improvement>0?'+':''}${num(x.improvement)} · compatibilidade ${x.fit}%</p>`).join('')}
+   <p class="tiny">Comparação heurística por posição. A mudança de posição favorita não é garantida e o efeito no onze global precisa de validação.</p></div>
    ${discount!=null?`<p class="tip">Referência de anúncios comparáveis: ${money(c.comparablePrice)} · diferença ${discount>0?'-':''}${num(Math.abs(discount))}% ${discount>0?'abaixo':discount<0?'acima':'igual'} ao comparável introduzido.</p>`:''}
    ${training?.priorities?.length?`<p class="tiny"><b>Treino proposto para ${safe(training.position)}:</b> ${training.priorities.slice(0,3).map(p=>safe(p.label)).join(' · ')}.</p>`:''}
    ${compatible.length?`<p class="tiny">Alternativas posicionais tecnicamente compatíveis: ${compatible.map(v=>`${safe(v.pos)} (${Math.round(v.fit*100)}%)`).join(' · ')}. A posição oficial do TM não é alterada.</p>`:''}
@@ -244,18 +283,21 @@ function renderInvestments(){
    <div class="row-buttons"><button type="button" class="btn" data-action="investmentEdit" data-id="${safeId}">Editar simulação</button><button type="button" class="btn danger" data-action="investmentDelete" data-id="${safeId}">Remover</button></div>
   </article>`;
  }).join('');
- const current=state.investmentEdit==='new'?{}:list.find(x=>x.id===state.investmentEdit);
+ const current=state.investmentEdit==='new'?(state.marketDraft||{}):list.find(x=>x.id===state.investmentEdit);
  const fields=[...new Set([...OUT_SKILLS,...GK_SKILLS])];
  const input=(key,title,extra='')=>`<label>${safe(title)}<input name="${key}" value="${safe(current?.[key]??'')}" ${extra} /></label>`;
  const attrs=fields.map(k=>`<label>${safe(LABELS[k]||k)}<input type="number" min="0" max="20" step="1" name="${k}" value="${current?.[k]??''}" /></label>`).join('');
  const form=current!==undefined?`<section class="panel"><h2>${state.investmentEdit==='new'?'Adicionar candidato':'Editar candidato'}</h2><p class="tiny">Atributos reais do TM quando disponíveis. Não é necessário preencher todos, mas análises incompletas são sinalizadas.</p><form id="investmentForm">
- <div class="form-grid">${input('name','Nome do jogador','required maxlength="95"')}${input('fp','Posição favorita (ex.: M C, D L, F)','required maxlength="60"')}${input('age','Idade','type="number" min="0" max="50"')}${input('routine','Rotina','type="number" min="0" max="200"')}${input('rec','REC','type="number" min="0" max="10" step="0.01"')}${input('asi','ASI','type="number" min="0"')}${input('buy','Preço de compra','type="number" min="0"')}${input('comparablePrice','Preço observado de comparáveis','type="number" min="0"')}${input('wage','Salário semanal','type="number" min="0"')}${input('weeks','Semanas até à venda','type="number" min="1" max="520"')}${input('feePct','Comissões/custos da venda (%)','type="number" min="0" max="100" step="0.1"')}${input('otherCosts','Outros custos','type="number" min="0"')}${input('saleLow','Venda pessimista (estimativa tua)','type="number" min="0"')}${input('saleMid','Venda provável (estimativa tua)','type="number" min="0"')}${input('saleHigh','Venda otimista (estimativa tua)','type="number" min="0"')}${input('url','Ligação ao jogador no TM','type="url" maxlength="500"')}</div>
+ <div class="form-grid">${input('name','Nome do jogador','required maxlength="95"')}${input('fp','Posição favorita (ex.: M C, D L, F)','required maxlength="60"')}${input('age','Idade','type="number" min="0" max="50"')}${input('routine','Rotina','type="number" min="0" max="200"')}${input('rec','REC','type="number" min="0" max="10" step="0.01"')}${input('asi','ASI','type="number" min="0"')}${input('auctionDate','Data de fecho do leilão','type="date"')}${input('resaleDate','Data prevista de revenda','type="date"')}${input('buy','Licitação atual / preço de compra','type="number" min="0"')}${input('comparablePrice','Preço observado de comparáveis','type="number" min="0"')}${input('wage','Salário semanal','type="number" min="0"')}${input('weeks','Semanas até à venda','type="number" min="1" max="520"')}${input('targetRoi','Rentabilidade mínima (%) · padrão 20','type="number" min="0" max="1000" step="0.1"')}${input('feePct','Comissões/custos da venda (%)','type="number" min="0" max="100" step="0.1"')}${input('otherCosts','Outros custos','type="number" min="0"')}${input('saleLow','Venda pessimista (estimativa tua)','type="number" min="0"')}${input('saleMid','Venda provável (estimativa tua)','type="number" min="0"')}${input('saleHigh','Venda otimista (estimativa tua)','type="number" min="0"')}${input('url','Ligação ao jogador no TM','type="url" maxlength="500"')}</div>
+ <details open><summary>Relatório do olheiro</summary><div class="form-grid">${input('scoutPotential','Potencial (1–20)','type="number" min="1" max="20"')}${input('scoutProfessionalism','Profissionalismo (1–5)','type="number" min="1" max="5"')}${input('scoutYouth','Competência Jovens do olheiro','type="number" min="1" max="20"')}${input('scoutDevelopmentSkill','Competência Desenvolvimento do olheiro','type="number" min="1" max="20"')}
+${[['scoutDevelopment','Desenvolvimento',[['','Desconhecido'],['early','Inicial'],['middle','Intermédio'],['nearComplete','Quase completo'],['complete','Completo']]],['scoutBloom','Explosão',[['','Desconhecida'],['before','Antes'],['middle','A meio'],['after','Depois']]]].map(([k,label,opts])=>`<label>${label}<select name="${k}">${opts.map(([v,t])=>`<option value="${v}" ${current?.[k]===v?'selected':''}>${t}</option>`).join('')}</select></label>`).join('')}</div></details>
  <label class="form-label">Posição-alvo para treino / valorização<select name="targetPosition" class="select"><option value="">A sugerida pela APP</option>${POSITIONS.map(pos=>`<option value="${pos}" ${current?.targetPosition===pos?'selected':''}>${pos} · ${safe(POSITION_NAMES[pos])}</option>`).join('')}</select></label>
  <label class="form-label">Notas do scout<textarea name="notes" rows="3" maxlength="600">${safe(current?.notes||'')}</textarea></label>
  <details class="market-attributes" ${state.investmentEdit==='new'?'open':''}><summary>Atributos do jogador (0–20)</summary><div class="skill-input-grid">${attrs}</div></details>
  <div class="row-buttons"><button type="submit" class="btn primary">Guardar análise</button><button type="button" class="btn" data-action="investmentCancel">Cancelar</button></div></form></section>`:'';
  return `<section class="panel"><h1>Mercado · Compra e valorização</h1><p>Compara jogadores à venda com o teu plantel, identifica posições alternativas e calcula margens de revenda. <b>Não são preços ou datas previstas pelo TM:</b> introduces cenários com base em anúncios e negócios comparáveis.</p>
- <div class="row-buttons"><button class="btn primary" data-action="investmentNew">＋ Analisar jogador à venda</button><button class="btn" data-action="openTM">↗ Abrir TM</button><button class="btn" data-action="backupFull">⇧ Backup de oportunidades</button></div>
+ <div class="row-buttons"><button class="btn primary" data-action="investmentNew">＋ Introduzir jogador</button><button class="btn" data-action="openTMMarket">↗ Abrir mercado TM</button><button class="btn" data-action="backupFull">⇧ Backup de oportunidades</button></div>
+ <label class="form-label">Importar jogador para análise (JSON ou CSV)<input id="marketImportFile" type="file" accept=".json,.csv,application/json,text/csv" /></label><textarea id="marketPaste" rows="3" placeholder="Cola a ficha do jogador em JSON ou CSV"></textarea><button class="btn primary" data-action="marketImport">⇩ Importar jogador</button>
  <p class="info">Sem acesso automático ao mercado e sem licitações. Guarda jogadores da lista de transferências para acompanhar preços e decidir comprar, treinar ou vender.</p></section>
  ${form}
  <section class="panel"><div class="section-head"><div><h2>Lista de oportunidades</h2><p>${list.length} candidatos guardados apenas no teu dispositivo</p></div></div>
@@ -364,16 +406,16 @@ function findPlayer(id){return db.players.find(p=>p.id===id);}
 function renderDetails(){
  const p=findPlayer(state.detail);if(!p)return '';
  const keys=parsePositions(p.fp).includes('GK')?GK_SKILLS:OUT_SKILLS;
- const scored=POSITIONS.map(pos=>({pos,score:rankByPosition([p],pos)[0]?.score||0,fit:suitability(p,pos)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,5);
+ const scored=playerPositionProfile(p,{limit:5});
  const rec=suggestPositions(p), changes=rec.suggestions;
- return `<div class="modal-overlay" data-action="closeModal"><div class="modal" role="dialog" aria-modal="true" aria-label="Detalhes do jogador"><div class="section-head"><h2>${safe(p.name)}</h2><button class="close" data-action="closeModal" aria-label="Fechar">×</button></div><p>${safe(p.fp)} · ${p.age||'?'} anos · ${foreignStatus(p,db.clubCountry)===true?'🌍 Estrangeiro':foreignStatus(p,db.clubCountry)===false?'Nacional':'⚠ Nacionalidade por confirmar'} · rotina ${p.routine} · condição ${p.condition==null?'não indicada':p.condition+'%'}</p>${p.inj?'<p class="warning">Lesionado: indisponível para recomendações enquanto durar a lesão.</p>':''}<h3>Melhores posições estimadas</h3><div class="rating-bars">${scored.map(r=>`<div><b>${r.pos}</b><div class="progress"><i style="width:${r.score}%"></i></div>${badge(r.score)}</div>`).join('')}</div>
- <h3>Alteração de posição sugerida</h3>${changes.length?`<div class="suggestion-list">${changes.map(c=>`<button class="suggestion-row" data-action="compareFromDetail" data-pos="${safe(c.pos)}" data-playerid="${safe(p.id)}"><div><b>${safe(rec.current.pos)} → ${safe(c.pos)} (${safe(POSITION_NAMES[c.pos])})</b><small>${safe(c.reason)}</small></div><span class="change-pill ${c.type==='mudanca'?'improve':'fallback'}">${c.gain>0?'+':''}${num(c.gain)}</span></button>`).join('')}</div>`:'<p class="muted">Os índices atuais não indicam uma mudança vantajosa ou uma alternativa de eficácia próxima para este jogador.</p>'}
+ return `<div class="modal-overlay" data-action="closeModal"><div class="modal" role="dialog" aria-modal="true" aria-label="Detalhes do jogador"><div class="section-head"><h2>${safe(p.name)}</h2><button class="close" data-action="closeModal" aria-label="Fechar">×</button></div><p>${safe(p.fp)} · ${p.age||'?'} anos · ${foreignStatus(p,db.clubCountry)===true?'🌍 Estrangeiro':foreignStatus(p,db.clubCountry)===false?'Nacional':'⚠ Nacionalidade por confirmar'} · rotina ${p.routine} · condição ${p.condition==null?'não indicada':p.condition+'%'}</p>${unavailableReason(p)==='lesionado'?'<p class="warning">Lesionado: indisponível para recomendações enquanto durar a lesão.</p>':''}<h3>Melhores posições estimadas</h3><div class="rating-bars">${scored.map(r=>`<div><b>${r.pos}</b><div class="progress"><i style="width:${r.adjusted??0}%"></i></div>${r.adjusted==null?'—':badge(r.adjusted)}</div>`).join('')}</div>
+ <h3>Perfil técnico e adaptação</h3><div class='role-insights'>${scored.map(r=>`<div class='role-row'><strong>${safe(r.pos)}${r.natural?' ★':''}</strong><span>Base ${num(r.technical)} · adaptação ${Math.round(r.fit*100)}%</span><b>${r.adjusted==null?'Indisponível':num(r.adjusted)+'/100'}</b></div>`).join('')}</div><p class='tiny'>Base: atributos técnicos por posição. Adaptação: penalização estimada por jogar fora da posição natural. Índice final: inclui rotina e condição; não é uma avaliação oficial do TM.</p><h3>Alteração de posição sugerida</h3>${changes.length?`<div class="suggestion-list">${changes.map(c=>`<button class="suggestion-row" data-action="compareFromDetail" data-pos="${safe(c.pos)}" data-playerid="${safe(p.id)}"><div><b>${safe(rec.current.pos)} → ${safe(c.pos)} (${safe(POSITION_NAMES[c.pos])})</b><small>${safe(c.reason)}</small></div><span class="change-pill ${c.type==='mudanca'?'improve':'fallback'}">${c.gain>0?'+':''}${num(c.gain)}</span></button>`).join('')}</div>`:'<p class="muted">Os índices atuais não indicam uma mudança vantajosa ou uma alternativa de eficácia próxima para este jogador.</p>'}
  <p class="tiny">A mudança é uma sugestão de utilização no onze, não uma alteração automática na conta TM.</p>
  <button class="btn primary" data-action="trainFromDetail" data-playerid="${safe(p.id)}">Plano de treino deste jogador →</button><h3>Atributos</h3><div class="skills-grid">${keys.map(k=>`<div><span>${safe(LABELS[k])}</span><b>${p[k]??'—'}</b></div>`).join('')}</div><div class="row-buttons"><button class="btn primary" data-action="edit">Editar</button><button class="btn" data-action="compareFromDetail" data-pos="${safe(scored[0]?.pos||'DC')}" data-playerid="${safe(p.id)}">Comparar nesta posição</button><button class="btn danger" data-action="delete">Apagar</button></div></div></div>`;
 }
 function renderEdit(){const p=state.edit==='new'?{id:'',name:'',fp:'M C',age:22,routine:0,condition:100,inj:'',ban:''}:findPlayer(state.edit);if(!p)return '';
  const keys=[...new Set([...OUT_SKILLS,...GK_SKILLS])];
- return `<div class="modal-overlay" data-action="closeEdit"><form class="modal" id="playerForm"><div class="section-head"><h2>${state.edit==='new'?'Adicionar jogador':'Editar jogador'}</h2><button type="button" class="close" data-action="closeEdit">×</button></div><div class="form-grid"><label>Nome<input name="name" value="${safe(p.name)}" maxlength="80" required /></label><label>Posição (ex.: M C, D LR)<input name="fp" value="${safe(p.fp)}" required /></label><label>Idade<input type="number" name="age" min="16" max="50" value="${p.age}" /></label><label>País do jogador (código, ex.: pt, br)<input name="country" value="${safe(p.country||'')}" maxlength="12" placeholder="pt" /></label><label>Classificação<select name="foreign"><option value="" ${p.foreign==null?'selected':''}>Automática pelo país</option><option value="false" ${p.foreign===false?'selected':''}>Nacional</option><option value="true" ${p.foreign===true?'selected':''}>Estrangeiro</option></select></label><label>Rotina<input type="number" name="routine" min="0" max="200" value="${p.routine}" /></label><label>REC (0–10)<input type="number" name="rec" min="0" max="10" step="0.01" value="${p.rec??0}" /></label><label>ASI<input type="number" name="asi" min="0" max="10000000" value="${p.asi??0}" /></label><label>Condição %<input type="number" name="condition" min="0" max="100" value="${p.condition??100}" /></label><label>Indisponibilidade<select name="inj"><option value="" ${!p.inj?'selected':''}>Disponível</option><option value="1" ${p.inj?'selected':''}>Lesionado / indisponível</option></select></label></div><h3>Atributos (0–20)</h3><div class="skill-input-grid">${keys.map(k=>`<label>${safe(LABELS[k])}<input name="${k}" type="number" min="0" max="20" value="${p[k]??0}" /></label>`).join('')}</div><button type="submit" class="btn primary full">Guardar jogador</button></form></div>`;
+ return `<div class="modal-overlay" data-action="closeEdit"><form class="modal" id="playerForm"><div class="section-head"><h2>${state.edit==='new'?'Adicionar jogador':'Editar jogador'}</h2><button type="button" class="close" data-action="closeEdit">×</button></div><div class="form-grid"><label>Nome<input name="name" value="${safe(p.name)}" maxlength="80" required /></label><label>Posição (ex.: M C, D LR)<input name="fp" value="${safe(p.fp)}" required /></label><label>Idade<input type="number" name="age" min="16" max="50" value="${p.age}" /></label><label>País do jogador (código, ex.: pt, br)<input name="country" value="${safe(p.country||'')}" maxlength="12" placeholder="pt" /></label><label>Classificação<select name="foreign"><option value="" ${p.foreign==null?'selected':''}>Automática pelo país</option><option value="false" ${p.foreign===false?'selected':''}>Nacional</option><option value="true" ${p.foreign===true?'selected':''}>Estrangeiro</option></select></label><label>Rotina<input type="number" name="routine" min="0" max="200" value="${p.routine}" /></label><label>REC (0–10)<input type="number" name="rec" min="0" max="10" step="0.01" value="${p.rec??0}" /></label><label>ASI<input type="number" name="asi" min="0" max="10000000" value="${p.asi??0}" /></label><label>Condição %<input type="number" name="condition" min="0" max="100" value="${p.condition??100}" /></label><label>Indisponibilidade<select name="inj"><option value="" ${unavailableReason(p)!=='lesionado'?'selected':''}>Disponível</option><option value="1" ${unavailableReason(p)==='lesionado'?'selected':''}>Lesionado / indisponível</option></select></label></div><h3>Atributos (0–20)</h3><div class="skill-input-grid">${keys.map(k=>`<label>${safe(LABELS[k])}<input name="${k}" type="number" min="0" max="20" value="${p[k]??0}" /></label>`).join('')}</div><button type="submit" class="btn primary full">Guardar jogador</button></form></div>`;
 }
 function bindInputFile(){
  const backup=$('fullBackupFile');if(backup)backup.addEventListener('change',async e=>{
@@ -410,9 +452,9 @@ function acceptImport(players,club='',clubCountry=''){const previous=new Map(db.
 async function consumeNativeImport(){if(!isNative)return;
  try{const r=await TMBridge.consumeImport();if(r?.json){const payload=JSON.parse(r.json);acceptImport(normalizeRoster(payload.players||payload),payload.club||'',payload.clubCountry||'');}}catch(e){notify('Não foi possível importar: '+e.message,true);}
  try{const result=await TMBridge.consumeRival();if(result?.json){const data=JSON.parse(result.json);const players=normalizeRoster(data.players);state.rivalCandidate={players,url:data.url||''};state.tab='adversario';render();notify('Jogadores encontrados. Confirma o clube antes de guardar.');}}catch(e){notify('Falha na leitura do plantel rival: '+e.message,true);}
- try{const result=await TMBridge.consumePreview();if(result?.json){db.preview=parsePreviewCapture(JSON.parse(result.json),db.club);state.tab='adversario';persist();render();notify('Preview importado. Confirma o adversário antes de prosseguir.');}}catch(e){notify('Falha na leitura do preview: '+e.message,true);}
+ try{const result=await TMBridge.consumePreview();if(result?.json){const payload=JSON.parse(result.json);if(payload.kind==='marketPlayer'){state.marketDraft=parseMarketProfile(payload);state.investmentEdit='new';state.tab='investir';render();notify('Perfil recebido. Confirma posição, atributos e preços antes de guardar.');}else{db.preview=parsePreviewCapture(payload,db.club);state.tab='adversario';persist();render();notify('Preview importado. Confirma o adversário antes de prosseguir.');}}}catch(e){notify('Falha na leitura do preview: '+e.message,true);}
 }
-async function openTM(page='players'){if(!isNative){window.open(page==='home'?'https://trophymanager.com/home/':'https://trophymanager.com/players/','_blank','noopener,noreferrer');return;}
+async function openTM(page='players'){if(!isNative){window.open(page==='market'?'https://trophymanager.com/transfer/':page==='home'?'https://trophymanager.com/home/':'https://trophymanager.com/players/','_blank','noopener,noreferrer');return;}
  try{await TMBridge.openBrowser({page});}catch(e){notify('Navegador não disponível nesta compilação. '+e.message,true);}}
 function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-form],[data-player]');if(!el)return;
  const action=el.dataset.action;if(action==='closeModal'){if(e.target.closest('.modal')&&!e.target.classList.contains('close'))return;state.detail=null;render();return;}
@@ -420,7 +462,8 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
  if(el.dataset.tab){state.tab=el.dataset.tab;state.detail=null;state.edit=null;render();window.scrollTo(0,0);return;}
  if(el.dataset.form){state.formation=el.dataset.form;state.tab='analise';render();return;}
  if(el.dataset.player){state.detail=el.dataset.player;render();return;}
- if(action==='investmentNew'){state.investmentEdit='new';state.tab='investir';render();return;}
+ if(action==='marketImport'){try{loadMarketDraft($('marketPaste').value);}catch(err){notify(err.message,true);}return;}
+ if(action==='investmentNew'){state.marketDraft=null;state.investmentEdit='new';state.tab='investir';render();return;}
  if(action==='investmentCancel'){state.investmentEdit=null;render();return;}
  if(action==='investmentEdit'){state.investmentEdit=el.dataset.id;state.tab='investir';render();return;}
  if(action==='investmentDelete'){
@@ -489,6 +532,7 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
   const blob=new Blob([JSON.stringify({schema:'rjp-tm-opponent-v2',opponent:db.opponent,rivalRoster:db.rivalRoster,rivalCountry:db.rivalCountry},null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='RJP_TM_Adversario.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);return;
  }
+ if(action==='openTMMarket'){openTM('market');return;}
  if(action==='openTM'){openTM();return;}
  if(action==='openTMCalendar'){openTM('home');return;}
  if(action==='openTMRival'){openTM('home');return;}
@@ -549,7 +593,7 @@ function onSubmit(e){
    db.investments=db.investments.filter(c=>c.id!==candidate.id);
    db.investments.unshift(candidate);
    db.investments=db.investments.slice(0,100);
-   state.investmentEdit=null;persist();render();notify('Oportunidade guardada. A análise financeira foi atualizada.');
+   state.marketDraft=null;state.investmentEdit=null;persist();render();notify('Oportunidade guardada. A análise financeira foi atualizada.');
   }catch(err){notify(err.message,true);}return;
  }
  if(e.target.id==='previewConfirmForm'){
@@ -588,3 +632,17 @@ window.addEventListener('focus',()=>{if(isNative)consumeNativeImport();});
 if(isNative){document.addEventListener('visibilitychange',()=>{if(!document.hidden)consumeNativeImport();});setInterval(()=>{if(!document.hidden)consumeNativeImport();},5000);setTimeout(consumeNativeImport,250);}
 if(!isNative&&'serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
 render();
+
+let otaBusy=false;
+document.addEventListener('click',async e=>{
+ if(!e.target.closest('#otaCheck')||otaBusy)return;
+ if(!isNative){location.reload();return;}
+ otaBusy=true;
+ try{const update=await checkOtaUpdate();if(!update){notify('Aplicação atualizada.');return;}
+ if(confirm('Instalar atualização '+update.version+'?')){persist();await installOtaUpdate(update);}
+ }catch(err){notify('OTA: '+err.message,true);}finally{otaBusy=false;}
+});
+if(isNative)confirmOtaReady().catch(err=>console.warn('OTA readiness',err));
+
+function loadMarketDraft(raw){let p;try{const j=JSON.parse(raw);const data=j.player||j.players_ar||j.players||j;if(Array.isArray(data)){if(data.length!==1)throw Error('Importa apenas um jogador.');p=data[0];}else p=data;}catch(err){if(! (err instanceof SyntaxError))throw err;const rows=importText(raw,'jogador.csv');if(rows.length!==1)throw Error('Importa apenas um jogador.');p=rows[0];}const c=investmentCandidate(p);state.marketDraft=c;state.investmentEdit='new';state.tab='investir';render();notify('Jogador importado. Confirma preços e datas antes de guardar.');}
+document.addEventListener('change',async e=>{if(e.target.id!=='marketImportFile')return;const f=e.target.files?.[0];if(!f)return;try{if(f.size>1000000)throw Error('Máximo 1 MB.');loadMarketDraft(await f.text());}catch(err){notify(err.message,true);}});
