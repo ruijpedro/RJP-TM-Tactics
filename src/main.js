@@ -16,6 +16,7 @@ import {normalizeOwnMatch,sanitizeOwnMatches,ownMatchSummary,normalizeActualStar
 import {createMatchPlan,sanitizeMatchPlans,evaluateMatchPlans} from './match-plan.js';
 import {matchPageLineupCandidates} from './tm-match-capture.js';
 import {routeTMCapture} from './tm-capture-route.js';
+import {inspectTMExtraction,importedSourceSummary,pendingTMIntent} from './tm-import-status.js';
 import {parseMatchReportCapture,parsePastedMatchReport,sanitizeMatchReportEvidence} from './tm-match-report.js';
 import {normalizePlayerMatchRating,sanitizePlayerMatchRatings,rotationAlerts,recommendRotation,playerFormHistory,formWatchlist} from './player-form.js';
 const STORAGE='rjp_tm_tactics_v1';
@@ -40,9 +41,13 @@ if(!Array.isArray(db.matchHistory))db.matchHistory=[];
 db.matchHistory=sanitizeOwnMatches(db.matchHistory);
 if(!Array.isArray(db.matchPlans))db.matchPlans=[];
 db.matchPlans=sanitizeMatchPlans(db.matchPlans);
-const state={importStage:'preview',formPlayerId:'',ratingEvidenceMatchId:'',reportDraft:null,nativeDomMatchCapable:false,nativeFocusedImport:false,actualElevenSuggestion:null,actualElevenMatch:null,rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
+const state={importStage:'preview',importNotice:null,formPlayerId:'',ratingEvidenceMatchId:'',reportDraft:null,nativeDomMatchCapable:false,nativeFocusedImport:false,actualElevenSuggestion:null,actualElevenMatch:null,rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
 const $=id=>document.getElementById(id);
 const isNative=Capacitor.isNativePlatform();
+if(isNative){
+ const pendingBoot=pendingTMIntent(localStorage.getItem(TM_CAPTURE_KEY));
+ if(pendingBoot?.type)state.importNotice={type:pendingBoot.type,kind:'awaiting',message:'Importação iniciada. Abre a página correspondente no TM e toca no botão de captura.',source:null};
+}
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=n=>Number(n||0).toFixed(1).replace('.',',');
 const capScore=n=>n>=75?'excellent':n>=60?'good':n>=45?'medium':'bad';
@@ -399,6 +404,22 @@ function renderHeadToHead(result){
  * Entrada única para dados do Trophy Manager.
  * Estado de navegação transitório: não migra nem altera backups antigos.
  */
+/** Diagnóstico da última tentativa, apenas em memória. Não guarda HTML ou credenciais. */
+function renderImportNotice(){
+ const n=state.importNotice;
+ if(!n||n.type!==state.importStage)return '';
+ const heading=n.kind==='awaiting'?'Aguardar captura TM':n.kind==='failed'?'Importação não concluída':n.kind==='partial'?'Página recebida: confirmação necessária':'Página capturada';
+ const source=n.source||{};
+ return `<section class="tm-import-notice ${n.kind==='failed'?'tm-import-failed':''}" role="status" aria-live="polite">
+  <strong>${safe(heading)}</strong><p>${safe(n.message)}</p>
+  ${source.title||source.path?`<p class="tiny">Página: ${safe(source.title||'Trophy Manager')} ${source.path?'· '+safe(source.path):''} · ${source.textLength||0} caracteres legíveis</p>`:''}
+  <div class="row-buttons">
+   ${n.kind==='failed'?`<button class="btn" type="button" data-action="retryImportTM" data-stage="${n.type}">Tentar novamente</button>`:''}
+   ${n.kind==='awaiting'?`<button class="btn" type="button" data-action="cancelImportTM">Cancelar captura</button>`:''}
+   ${n.kind!=='awaiting'?`<button class="btn" type="button" data-action="dismissImportNotice">Fechar aviso</button>`:''}
+  </div>
+ </section>`;
+}
 function renderImportHub(){
  const stage=state.importStage;
  const item=(key,icon,label,meta)=>`<button type="button" class="import-stage ${stage===key?'active':''}" data-action="importStage" data-stage="${key}" aria-pressed="${stage===key}" aria-controls="import-stage-content"><b>${icon} ${label}</b><small>${meta}</small></button>`;
@@ -408,6 +429,7 @@ function renderImportHub(){
    ${item('preview','📅','Pré-jogo','Preview')}${item('post','⚽','Pós-jogo','Relatório')}${item('plantel','♟','Plantel','Jogadores')}
   </div>
   <p class="tiny">${isNative?(state.nativeFocusedImport?'Navegador preparado para importar o tipo de jogo selecionado.':'APK anterior: após abrir a página no TM, utiliza o botão «⇩ Preview» ou «⇩ Jogo».'):'Na WebApp não é possível ler a sessão privada do TM: utiliza os campos de texto colado.'} Os dados só são guardados depois de confirmares.</p>
+  ${renderImportNotice()}
  </section>
  <div id="import-stage-content">
  ${stage==='preview'
@@ -750,6 +772,7 @@ function beginTMMatchImport(type){
  if(!['preview','post'].includes(type))return;
  try{localStorage.setItem(TM_CAPTURE_KEY,JSON.stringify({type,createdAt:Date.now()}));}
  catch{notify('Não foi possível iniciar a captura TM.',true);return;}
+ state.importNotice={type,kind:'awaiting',message:'Abre a página correspondente no TM e toca no botão de captura; a RJP recolherá o texto visível.',source:null};
  state.tab='importar';state.importStage=type==='preview'?'preview':'post';render();
  notify(type==='preview'?'Abre o Preview no TM e toca em ⇩ Importar Pré-jogo (ou ⇩ Preview na APK antiga).':'Abre o relatório final no TM e toca em ⇩ Importar Pós-jogo (ou ⇩ Jogo / ⇩ Preview na APK antiga).');
  openTM(state.nativeFocusedImport?(type==='preview'?'preview':'report'):'home');
@@ -758,6 +781,12 @@ async function openTM(page='players'){if(!isNative){window.open(page==='market'?
  try{await TMBridge.openBrowser({page});}catch(e){notify('Navegador não disponível nesta compilação. '+e.message,true);}}
 function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-form],[data-player]');if(!el)return;
  const action=el.dataset.action;
+ if(action==='retryImportTM'){beginTMMatchImport(el.dataset.stage);return;}
+ if(action==='cancelImportTM'){
+  localStorage.removeItem(TM_CAPTURE_KEY);
+  state.importNotice=null;render();notify('Pedido de importação cancelado.');return;
+ }
+ if(action==='dismissImportNotice'){state.importNotice=null;render();return;}
  if(action==='compareLowForm'){
   const player=db.players.find(p=>String(p.id)===el.dataset.playerid);
   const candidate=db.players.find(p=>String(p.id)===el.dataset.candidateid);
