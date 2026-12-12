@@ -131,6 +131,17 @@ function renderSquad(){
  const rank=rankByPosition(db.players,state.position);
  return `<section class="panel"><div class="section-head"><div><h1>Plantel</h1><p>${db.players.length} jogadores · ordenação por posição</p></div><button class="btn tinybtn" data-action="add">+ Jogador</button></div><label for="roleChoice" class="form-label">Classificar jogadores para:</label><select class="select" id="roleChoice">${POSITIONS.map(p=>`<option value="${p}" ${state.position===p?'selected':''}>${p}</option>`).join('')}</select><div class="player-list">${rank.map((x,i)=>`<button class="player-row" data-player="${safe(x.player.id)}"><span class="row-num">${i+1}</span><div class="player-col"><b>${safe(x.player.name)}</b><small>${safe(x.player.fp)} · ${x.player.age||'?'} anos · ${foreignStatus(x.player,db.clubCountry)===true?"🌍 Estrangeiro":foreignStatus(x.player,db.clubCountry)===false?"Nacional":"⚠ País por confirmar"} · rotina ${x.player.routine}${unavailableReason(x.player)==='lesionado'?' · lesionado':''}</small></div><div class="player-score">${badge(x.score)}<small>adequação ${Math.round(x.adapt*100)}%</small></div></button>`).join('')}</div></section>`;
 }
+function renderPregamePlan(selected){
+ const today=new Date().toISOString().slice(0,10);
+ return `<section class="panel"><div class="section-head"><div><h2>Plano pré-jogo</h2><p>Guarda o onze recomendado antes de jogar e compara-o depois com o resultado.</p></div></div>
+ <p>Formação selecionada: <b>${safe(selected.name)}</b> · índice previsto ${num(selected.average)}/100 · 11 titulares.
+ Este valor é uma estimativa própria, não uma probabilidade de vencer.</p>
+ <form id="pregamePlanForm"><div class="form-grid">
+ <label>Próximo adversário<input name="opponent" maxlength="95" placeholder="Clube adversário" required /></label>
+ <label>Data do jogo<input type="date" name="matchDate" min="${today}" value="${today}" required /></label>
+ </div><button class="btn primary" type="submit">Guardar recomendação e onze</button></form>
+ <p class="tiny">O plano guarda a lista de jogadores e os índices calculados neste momento. Não altera qualquer tática ou jogador no TM.</p></section>`;
+}
 /** Jogos da própria equipa, independentes do observador de adversários. */
 function renderOwnMatches(formations){
  const summary=ownMatchSummary(db.matchHistory,{venue:state.reviewVenue,opponentLevel:state.reviewLevel});
