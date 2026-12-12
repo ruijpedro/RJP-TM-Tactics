@@ -16,6 +16,7 @@ import {normalizeOwnMatch,sanitizeOwnMatches,ownMatchSummary,normalizeActualStar
 import {createMatchPlan,sanitizeMatchPlans,evaluateMatchPlans} from './match-plan.js';
 import {matchPageLineupCandidates} from './tm-match-capture.js';
 import {parseMatchReportCapture,parsePastedMatchReport,sanitizeMatchReportEvidence} from './tm-match-report.js';
+import {normalizePlayerMatchRating,sanitizePlayerMatchRatings,rotationAlerts,recommendRotation,playerFormHistory} from './player-form.js';
 const STORAGE='rjp_tm_tactics_v1';
 const TM_CAPTURE_KEY='rjp_tm_tactics_tm_capture_pending';
 const TMBridge=registerPlugin('TMBridge');
@@ -148,6 +149,39 @@ function renderPregamePlan(selected){
  <p class="tiny">O botão abre o início do TM no navegador integrado. Segue Calendário → próximo jogo → Preview → «⇩ Ler antevisão». Depois, confirma o adversário no separador Adversário; a data e o nome confirmados são reutilizados neste plano.</p>
  <p class="tiny">O plano guarda a lista de jogadores e os índices calculados neste momento. Não altera qualquer tática ou jogador no TM.</p></section>`;
 }
+/** Avaliações individuais por jogo: notas reais TM/10, não índices RJP/100. */
+function renderPlayerFormEvolution(){
+ const alerts=rotationAlerts(db.matchHistory,db.players);
+ const recent=db.matchHistory.flatMap(m=>(m.playerRatings||[]).map(r=>({match:m,r})))
+  .sort((a,b)=>b.match.date.localeCompare(a.match.date)).slice(0,20);
+ const hasData=db.matchHistory.length&&db.players.length;
+ const matchOptions=db.matchHistory.slice(0,100).map(m=>`<option value="${safe(m.id)}">${safe(m.date)} · ${safe(m.opponent)} (${m.gf}–${m.ga})</option>`).join('');
+ const playerOptions=db.players.slice().sort((a,b)=>a.name.localeCompare(b.name,'pt'))
+  .map(p=>`<option value="${safe(p.id)}">${safe(p.name)} · ${safe(p.fp)}</option>`).join('');
+ const alertsHtml=alerts.map(({player,form})=>{
+  const rotation=recommendRotation(player,db.players);
+  return `<div class="form-alert-entry">
+   <div><b>${safe(player.name)}</b><small>${form.lastTwo.map(x=>`${safe(x.date)}: ${num(x.rating)}/10`).join(' · ')}</small><small>Duas últimas classificações registadas abaixo de 5,0.</small></div>
+   <div><strong>Rever titularidade</strong><small>Posição considerada: ${safe(rotation.position||'sem posição')}</small>
+    ${rotation.candidates.length?`<small>Alternativas a avaliar: ${rotation.candidates.map(c=>`${safe(c.name)} (${num(c.index)}/100)`).join(' · ')}</small>`:`<small>${safe(rotation.reason)}</small>`}
+   </div>
+   <p class="tiny">Recomendação de rotação, não substituição automática. Confirma posição utilizada, minutos, adversários e condição física. Notas TM e índices RJP são escalas diferentes.</p>
+  </div>`;
+ }).join('');
+ const latest=recent.map(({match,r})=>`<div class="match-stat"><div><b>${safe(r.playerName)}</b><small>${safe(match.date)} · ${safe(match.opponent)} · ${r.origin==='tm-confirmado'?'confirmada a partir do TM':'introduzida manualmente'}</small></div><div class="match-result"><b>${num(r.rating)}/10</b><button type="button" class="btn danger tinybtn" data-action="deletePlayerRating" data-id="${safe(match.id)}" data-playerid="${safe(r.playerId)}">Apagar nota</button></div></div>`).join('');
+ return `<section class="panel" id="player-form-section"><div class="section-head"><div><h2>📈 Evolução dos jogadores</h2><p>Guarda as notas de cada partida e recebe alertas de rotação.</p></div></div>
+  ${alertsHtml||'<p class="muted">Sem alertas confirmados: são necessárias duas notas registadas, de jogos diferentes, ambas abaixo de 5,0.</p>'}
+  <p class="tiny">A análise usa apenas classificações confirmadas por ti. A ausência de notas de partidas intermédias impede concluir que estes foram necessariamente os dois últimos jogos do jogador.</p>
+  ${hasData?`<form id="matchRatingForm"><div class="form-grid">
+    <label>Jogo<select name="matchId" required>${matchOptions}</select></label>
+    <label>Jogador<select name="playerId" required>${playerOptions}</select></label>
+    <label>Nota no Trophy Manager (0–10)<input name="rating" inputmode="decimal" type="number" step="0.1" min="0" max="10" required placeholder="Ex.: 4,8" /></label>
+   </div><button class="btn primary" type="submit">Guardar nota do jogador</button>
+   <p class="tiny">Se já existir uma nota deste jogador neste jogo, será substituída após confirmares a nova classificação.</p></form>`: '<p class="muted">Importa primeiro o plantel e regista pelo menos um jogo para começar a acompanhar as notas.</p>'}
+  <details><summary>Classificações anteriores (${recent.length} recentes)</summary>${latest||'<p class="tiny">Nenhuma nota individual registada.</p>'}</details>
+  <p class="tiny">As classificações individuais que o importador consiga ler do relatório são apenas sugestões textuais. É necessário identificar o jogador completo antes de guardares a nota.</p>
+ </section>`;
+}
 /** Reconstituição manual dos titulares. Nunca supõe que o onze recomendado foi usado. */
 function actualElevenCandidates(match,plan){
  const pool=new Map();
@@ -238,6 +272,7 @@ function renderOwnMatches(formations){
  return `<section class="panel"><div class="section-head"><div><h1>Resultados reais</h1><p>Histórico da tua equipa e desempenho observado por formação.</p></div><button class="btn" data-tab="analise">← Análise</button></div>
   <div class="match-kpis"><div><small>Jogos na seleção</small><b>${summary.total.games} / ${summary.allTotal.games}</b></div><div><small>V / E / D</small><b>${summary.total.wins} / ${summary.total.draws} / ${summary.total.losses}</b></div><div><small>Pontos/jogo</small><b>${value(summary.total.ppg)}</b></div><div><small>Golos +/−</small><b>${summary.total.gf} / ${summary.total.ga}</b></div></div>
   <p class="tiny">${summary.classification.known} adversários classificados · ${summary.classification.unknown} por classificar. Os resultados são introduzidos manualmente, não recolhidos do Trophy Manager.</p></section>
+  ${renderPlayerFormEvolution()}
   <section class="panel"><div class="section-head"><div><h2>Importar relatório pós-jogo</h2><p>Os relatórios e a captura do TM estão no separador Importar TM.</p></div><button class="btn primary" data-action="openImportPost">⇩ Importar Pós-jogo</button></div></section>
   <section class="panel"><h2>Registar jogo terminado</h2><form id="ownMatchForm">
    <div class="form-grid">
@@ -353,7 +388,7 @@ function renderPostgameImport(){
   <textarea id="matchReportPaste" rows="6" maxlength="30000" placeholder="A.D.C.R.Pereira&#10;3 - 1&#10;União Desportiva de Leiria&#10;Relatório do Jogo&#10;..."></textarea>
   <button type="button" class="btn" data-action="parsePastedMatchReport">Analisar relatório colado</button></details>
   <p class="warning">Não confundas o marcador em direto com o relatório final. Os 11 titulares só ficam confirmados após validação.</p>
- </section>`;
+ </section>${renderPlayerFormEvolution()}`;
 }
 function renderImport(){return `<section class="panel"><h1>Importar plantel</h1><p>Na <b>APK Android</b>, podes abrir o TM dentro da aplicação e recolher os jogadores da página <b>Plantel → Jogadores</b>, mediante toque no botão de importação.</p><button class="btn primary full" data-action="openTM">↗ Abrir Trophy Manager ${isNative?'na APP':'no navegador'}</button><p class="info">${isNative?'No navegador integrado fazes login no TM uma vez. A sessão é independente do Edge. Na página do plantel toca em “Importar plantel”.':'Na versão Web, usa um ficheiro JSON/CSV exportado ou introduz os jogadores manualmente. Não é possível ler a sessão privada do Edge a partir desta página.'}</p></section>
  <section class="panel"><h2>Ficheiro JSON ou CSV</h2><p>Aceita campos TM como <code>id,name,fp,age,asi,rec,routine,str,sta,pac,mar,tac,...</code> (guarda-redes: <code>han,one,ref,ari,jum,com,kic,thr</code>).</p><label class="btn secondary full upload">⇩ Selecionar ficheiro <input type="file" id="importFile" accept=".json,.csv,application/json,text/csv" hidden /></label><label class="form-label" for="jsonInput">Ou cola aqui JSON com <code>players_ar</code> ou um array de jogadores</label><textarea id="jsonInput" rows="5" placeholder='{"players":[{"name":"Exemplo","fp":"M C","pas":14,"tec":15,"wor":13}]}'></textarea><button class="btn" data-action="pasteImport">Analisar texto colado</button></section>
