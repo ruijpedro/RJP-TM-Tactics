@@ -1,3 +1,12 @@
+## V1.10.4 — Registo e avaliação de jogos reais (12/12/2026)
+
+- Novo acesso **Análise → Avaliação pós-jogo**, sem acrescentar botões à barra inferior já preenchida.
+- Registo manual: data, adversário, formação efetivamente utilizada, local, golos marcados/sofridos e notas.
+- Histórico local até 100 jogos; permite apagar um registo e inclui-o no backup completo, preservando o esquema de dados existente.
+- Estatísticas por formação e globais: V/E/D, pontos/jogo, golos e diferença de golos. Amostras inferiores a cinco jogos identificadas como insuficientes para análise robusta.
+- Esta é **análise descritiva**, não uma calibração comprovada do motor do TM nem prova de qual formação causa mais vitórias. Não importamos resultados automaticamente e **não alteramos pesos de atributos** com base numa amostra pequena.
+- Identificador da aplicação inalterado; armazenamento local preservado para permitir atualização OTA.
+
 ## V1.9.0 — Mercado e investimento
 
 Novo separador **Mercado** para registar até 100 jogadores observados na lista de transferências, comparar a aptidão por posição, simular reconversões sem presumir alteração da posição favorita no TM e calcular custos de compra, salários, despesas, comissões, ponto de equilíbrio, lucro líquido e ROI em cenários pessimista / provável / otimista. Os cenários de venda são introduzidos pelo utilizador, não são preços recolhidos ou previstos automaticamente. O backup completo inclui as oportunidades.
