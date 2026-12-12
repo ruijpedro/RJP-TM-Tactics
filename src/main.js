@@ -37,7 +37,7 @@ if(!Array.isArray(db.matchHistory))db.matchHistory=[];
 db.matchHistory=sanitizeOwnMatches(db.matchHistory);
 if(!Array.isArray(db.matchPlans))db.matchPlans=[];
 db.matchPlans=sanitizeMatchPlans(db.matchPlans);
-const state={actualElevenSuggestion:null,actualElevenMatch:null,rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
+const state={nativeDomMatchCapable:false,actualElevenSuggestion:null,actualElevenMatch:null,rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
 const $=id=>document.getElementById(id);
 const isNative=Capacitor.isNativePlatform();
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -171,7 +171,7 @@ function renderActualElevenModal(){
   <p class="tiny">A ordem não altera a comparação. Seleciona jogadores diferentes. Incluímos os jogadores do plano original mesmo que já não estejam no plantel atual.</p>
   ${imported?`<p class="tip"><b>Captura TM (${imported.source==='dom'?'IDs dos jogadores':'texto'}):</b> ${imported.candidates.length} nomes do plantel encontrados na página. ${safe(imported.note)} ${imported.candidates.length?'Nomes: '+imported.candidates.map(p=>safe(p.name)).join(' · '):'Nenhum jogador identificado; regista manualmente.'}</p>`:''}
   <button type="button" class="btn" data-action="fillActualEleven">Preencher com recomendação (confirmar manualmente)</button>
-  <button type="button" class="btn" data-action="importActualElevenTM">⇩ Importar relatório do jogo TM</button>
+  <button type="button" class="btn" data-action="importActualElevenTM">⇩ Importar relatório do jogo TM</button><p class="tiny">${!isNative?'Captura direta indisponível na WebApp.':state.nativeDomMatchCapable?'Navegador nativo com leitura DOM dos jogadores disponível.':'A APK instalada ainda não confirma suporte a leitura DOM; podes usar a importação textual. Para os IDs é necessária uma APK 1.10.8 assinada com a mesma chave.'}</p>
  <p class="tiny">Na APK: abre o jogo já realizado e o relatório com os onzes. Na nova APK, toca em «⇩ Jogo» para captar IDs dos jogadores. Numa APK antiga, «⇩ Ler antevisão» apenas recolhe texto. A RJP exige confirmação manual. Sem dados legíveis, usa os seletores abaixo.</p>
   <div class="actual-eleven-grid">${slots}</div>
   <p class="warning">Confirma a equipa e todos os titulares, mesmo que 11 nomes venham pré-selecionados. A leitura DOM exige uma APK nova: uma OTA não atualiza o navegador Android.</p>
@@ -867,6 +867,11 @@ window.addEventListener('focus',()=>{if(isNative)consumeNativeImport();});
 if(isNative){document.addEventListener('visibilitychange',()=>{if(!document.hidden)consumeNativeImport();});setInterval(()=>{if(!document.hidden)consumeNativeImport();},5000);setTimeout(consumeNativeImport,250);}
 if(!isNative&&'serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
 render();
+if(isNative){
+ TMBridge.getCapabilities().then(info=>{
+  if(info?.domMatchCapture){state.nativeDomMatchCapable=true;render();}
+ }).catch(()=>{ /* APK mais antiga: mantém importação textual como alternativa. */ });
+}
 
 let otaBusy=false;
 document.addEventListener('click',async e=>{
