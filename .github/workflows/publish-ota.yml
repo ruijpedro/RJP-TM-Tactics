@@ -1,6 +1,11 @@
 name: Publicar OTA 1.10.10
 on:
   workflow_dispatch:
+  # Publicação única da OTA 1.10.10 após integração do PR com validação verde.
+  push:
+    branches: [main]
+    paths:
+      - 'package.json'
 permissions:
   contents: write
 concurrency:
