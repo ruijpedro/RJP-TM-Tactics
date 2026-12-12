@@ -554,7 +554,26 @@ async function consumeNativeImport(){if(!isNative)return;
 async function openTM(page='players'){if(!isNative){window.open(page==='market'?'https://trophymanager.com/transfer/':page==='home'?'https://trophymanager.com/home/':'https://trophymanager.com/players/','_blank','noopener,noreferrer');return;}
  try{await TMBridge.openBrowser({page});}catch(e){notify('Navegador não disponível nesta compilação. '+e.message,true);}}
 function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-form],[data-player]');if(!el)return;
- const action=el.dataset.action;if(action==='closeModal'){if(e.target.closest('.modal')&&!e.target.classList.contains('close'))return;state.detail=null;render();return;}
+ const action=el.dataset.action;
+ if(action==='closeActualEleven'){
+  if(e.target.closest('.actual-eleven-modal')&&!e.target.classList.contains('close')&&e.target.dataset.action!=='closeActualEleven')return;
+  state.actualElevenMatch=null;render();return;
+ }
+ if(action==='editActualEleven'){
+  const match=db.matchHistory.find(m=>m.id===el.dataset.id);
+  if(!match||!db.matchPlans.some(p=>p.id===match.planId)){notify('Associa primeiro um plano pré-jogo ao resultado.',true);return;}
+  state.actualElevenMatch=match.id;render();return;
+ }
+ if(action==='fillActualEleven'){
+  const match=db.matchHistory.find(m=>m.id===state.actualElevenMatch);
+  const plan=db.matchPlans.find(p=>p.id===match?.planId);
+  if(!plan)return;
+  if(!confirm('Usar os 11 recomendados como ponto de partida? Confirma e corrige os titulares reais antes de guardar.'))return;
+  const fields=[...document.querySelectorAll('#actualElevenForm select[name="actualPlayer"]')];
+  fields.forEach((select,i)=>{select.value=String(plan.starters[i]?.id||'');});
+  notify('Preenchido. Confirma os onze efetivamente utilizados antes de guardar.');return;
+ }
+ if(action==='closeModal'){if(e.target.closest('.modal')&&!e.target.classList.contains('close'))return;state.detail=null;render();return;}
  if(action==='closeEdit'){if(e.target.closest('form')&& !e.target.classList.contains('close'))return;state.edit=null;render();return;}
  if(el.dataset.tab){state.tab=el.dataset.tab;state.detail=null;state.edit=null;render();window.scrollTo(0,0);return;}
  if(el.dataset.form){state.formation=el.dataset.form;state.tab='analise';render();return;}
@@ -699,6 +718,24 @@ function onChange(e){
  if(e.target.id==='devPosition'){state.devPosition=e.target.value;render();return;}
  if(e.target.id==='formationChoice'){state.formation=e.target.value;render();}if(e.target.id==='roleChoice'){state.position=e.target.value;state.compareA=null;state.compareB=null;render();}if(e.target.id==='compareA'||e.target.id==='compareB'){state[e.target.id]=e.target.value;render();}}
 function onSubmit(e){
+ if(e.target.id==='actualElevenForm'){
+  e.preventDefault();
+  const match=db.matchHistory.find(m=>m.id===state.actualElevenMatch);
+  const plan=db.matchPlans.find(p=>p.id===match?.planId);
+  if(!match||!plan){notify('Plano ou jogo não encontrado.',true);return;}
+  try{
+   const candidates=new Map(actualElevenCandidates(match,plan).map(p=>[p.id,p]));
+   const selected=new FormData(e.target).getAll('actualPlayer').map(String);
+   const starters=normalizeActualStarters(selected.map(id=>{
+    const player=candidates.get(id);
+    if(!player)throw Error('Seleciona apenas jogadores identificados no plantel ou no plano.');
+    return {id:player.id,name:player.name};
+   }));
+   db.matchHistory=sanitizeOwnMatches(db.matchHistory.map(m=>m.id===match.id?{...m,actualStarters:starters}:m));
+   state.actualElevenMatch=null;persist();render();notify('Onze utilizado guardado. Comparação com o plano atualizada.');
+  }catch(error){notify(error.message,true);}
+  return;
+ }
  if(e.target.id==='pregamePlanForm'){
   e.preventDefault();
   const data=Object.fromEntries(new FormData(e.target).entries());
