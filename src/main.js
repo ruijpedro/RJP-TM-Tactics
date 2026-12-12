@@ -32,7 +32,7 @@ if(!Array.isArray(db.investments))db.investments=[];
 db.investments=sanitizeInvestmentList(db.investments);
 if(!Array.isArray(db.matchHistory))db.matchHistory=[];
 db.matchHistory=sanitizeOwnMatches(db.matchHistory);
-const state={rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null};
+const state={rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
 const $=id=>document.getElementById(id);
 const isNative=Capacitor.isNativePlatform();
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -129,10 +129,13 @@ function renderSquad(){
 }
 /** Jogos da própria equipa, independentes do observador de adversários. */
 function renderOwnMatches(formations){
- const summary=ownMatchSummary(db.matchHistory);
+ const summary=ownMatchSummary(db.matchHistory,{venue:state.reviewVenue,opponentLevel:state.reviewLevel});
  const today=new Date().toISOString().slice(0,10);
  const options=Object.keys(combinedFormations(db.formations));
  const first=formations?.[0]?.name||options[0]||'4-3-3';
+ const strengthLabels={desconhecido:'Por classificar',superior:'Mais forte',equivalente:'Força semelhante',inferior:'Mais fraco'};
+ const venueLabels={todos:'Todos os locais',casa:'Casa',fora:'Fora',neutro:'Neutro'};
+ const levelLabels={todos:'Todos os adversários',...strengthLabels};
  const value=n=>n==null?'—':num(n);
  const rows=summary.formations.map(r=>`<div class="match-stat"><div><b>${safe(r.formation)}</b><small>${r.games} jogos · ${r.wins}V / ${r.draws}E / ${r.losses}D${r.sampleSufficient?'':' · amostra curta'}</small></div><div><b>${value(r.ppg)} pts/jogo</b><small>Saldo ${r.goalsDifference>0?'+':''}${r.goalsDifference} · ${value(r.gdPerGame)} golos/jogo</small></div></div>`).join('');
  const history=db.matchHistory.map(m=>`<div class="match-stat"><div><b>${safe(m.date)} · ${safe(m.opponent)}</b><small>${safe(m.formation)} · ${safe(m.venue)} · ${m.gf>m.ga?'Vitória':m.gf===m.ga?'Empate':'Derrota'}</small>${m.notes?`<small>${safe(m.notes)}</small>`:''}</div><div class="match-result"><b>${m.gf}–${m.ga}</b><button type="button" class="btn danger tinybtn" data-action="deleteOwnMatch" data-id="${safe(m.id)}">Apagar</button></div></div>`).join('');
@@ -143,11 +146,13 @@ function renderOwnMatches(formations){
    <div class="form-grid">
     <label>Data do jogo<input type="date" name="date" max="${today}" value="${today}" required /></label>
     <label>Adversário<input name="opponent" maxlength="95" placeholder="Nome do clube" required /></label>
-    <label>Formação utilizada<select name="formation" required>${options.map(n=>`<option value="${safe(n)}" ${n===first?'selected':''}>${safe(n)}</option>`).join('')}</select></label>
+    <label>Formação utilizada<input name="formation" list="knownFormations" value="${safe(first)}" maxlength="45" required /><datalist id="knownFormations">${options.map(n=>`<option value="${safe(n)}"></option>`).join('')}</datalist></label>
     <label>Local<select name="venue"><option value="casa">Casa</option><option value="fora">Fora</option><option value="neutro">Neutro</option></select></label>
+    <label>Força estimada do adversário<select name="opponentLevel"><option value="desconhecido">Por classificar</option><option value="superior">Mais forte</option><option value="equivalente">Força semelhante</option><option value="inferior">Mais fraco</option></select></label>
     <label>Golos marcados<input name="gf" type="number" min="0" max="30" value="0" required /></label>
     <label>Golos sofridos<input name="ga" type="number" min="0" max="30" value="0" required /></label>
    </div>
+   <p class="tiny">A força do adversário é uma classificação subjetiva. Se não tiveres fundamento, escolhe «Por classificar».</p>
    <label>Notas (facultativas)<textarea name="notes" rows="2" maxlength="300" placeholder="Rotação, expulsões, lesões e circunstâncias relevantes"></textarea></label>
    <button type="submit" class="btn primary">Guardar resultado</button>
   </form></section>
