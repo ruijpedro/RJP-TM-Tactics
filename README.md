@@ -1,3 +1,14 @@
+## V1.10.8 — Captura DOM de jogo TM na APK (12/12/2026)
+
+- No navegador Android integrado, novo botão **⇩ Jogo** para capturar, mediante ação explícita, os IDs de jogador presentes em elementos da página oficial TM e marcadores DOM limitados.
+- A captura processa apenas dados visíveis do domínio HTTPS oficial; não acede a cookies, passwords ou HTML integral, nem executa ações no jogo.
+- O analisador associa IDs recolhidos ao plantel já importado, excluindo jogadores adversários sem ID no plantel. Distingue marcadores explícitos de titulares/banco quando existem; em caso de dúvida, exige seleção manual.
+- Mesmo com 11 candidatos pré-selecionados, o utilizador tem de validar a identidade de todos os titulares antes de guardar o resultado.
+- Fallback textual permanece disponível nas APK anteriores; a WebApp não acede à sessão do navegador do utilizador.
+- **A funcionalidade nativa exige instalar uma nova APK compilada e compatível com a assinatura existente.** Uma OTA 1.10.8 isolada não acrescenta botões ou código Java ao navegador de uma APK anterior.
+- Mantém `pt.rjp.tmtactics`, `rjp_tm_tactics_v1`, plantel, táticas, histórico de jogos e backups. Sem alteração aos pesos do motor tático.
+- A compatibilidade com o DOM de relatórios reais do Trophy Manager ainda requer validação no terreno; a captura foi testada com casos sintéticos e necessita inspeção de uma página acessível na sessão autenticada.
+
 ## V1.10.7 — Comparar os 11 titulares efetivamente utilizados (12/12/2026)
 
 **Integração com TM:** a APK reutiliza o navegador oficial interno já usado para importar o plantel. Em Análise, o botão **Consultar próximo Preview no TM** abre o TM para navegação em Calendário → próximo jogo → Preview → «Ler antevisão». Após confirmação no separador Adversário, nome e data ficam disponíveis como valores iniciais do plano pré-jogo. Esta navegação não é um acesso direto garantido à página específica do encontro.
