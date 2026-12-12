@@ -1,3 +1,11 @@
+## V1.10.6 — Auditoria de recomendações pré/pós-jogo (12/12/2026)
+
+- Novo cartão **Plano pré-jogo** em Análise: guarda a formação selecionada, os 11 jogadores (ID, nome, posição), os respetivos índices e a data da recomendação.
+- Na **Avaliação pós-jogo**, o utilizador pode associar o resultado ao plano previamente guardado, com validação da data.
+- Auditoria descritiva: número de planos, resultados associados, coincidência ou diferença da formação utilizada. Não afirma que a recomendação influenciou causalmente o resultado.
+- Guarda até 60 planos com atualização local e backup/restauro completo. Preserva históricos 1.10.5 e anteriores sem alteração do identificador Android nem da chave de armazenamento.
+- Não sincroniza táticas ou resultados com o TM, nem recalibra automaticamente pesos com uma amostra pequena.
+
 ## V1.10.5 — Comparação contextual de resultados (12/12/2026)
 
 - Acrescenta classificação **manual e subjetiva da força do adversário** (mais forte, força semelhante, mais fraco, desconhecido), editável no histórico.
