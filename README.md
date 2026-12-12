@@ -1,3 +1,13 @@
+## V1.10.7 — Comparar os 11 titulares efetivamente utilizados (12/12/2026)
+
+- Nos jogos com plano pré-jogo associado, o histórico permite **registar ou rever manualmente os 11 titulares reais** por seleção de jogadores do plantel, incluindo atletas guardados no plano original.
+- Botão opcional para preencher com o onze recomendado, exigindo confirmação do utilizador antes de guardar. **Nunca assume que o onze sugerido foi efetivamente utilizado.**
+- Deteta coincidência dos 11 jogadores por ID, independentemente da ordem, e mostra quantos coincidiram, quem entrou e quem saiu.
+- Relatórios separam onzes confirmados, idênticos, diferentes e não verificados.
+- Guarda a fotografia nominal dos titulares utilizados no histórico e no backup; dados antigos ficam com onze desconhecido, sem eliminar resultados.
+- Não avalia posições efetivamente desempenhadas, minutos, substituições durante o jogo nem causalidade dos resultados.
+- Mantém o mesmo `appId` Android, chave de armazenamento local e mecanismo OTA.
+
 ## V1.10.6 — Auditoria de recomendações pré/pós-jogo (12/12/2026)
 
 - Novo cartão **Plano pré-jogo** em Análise: guarda a formação selecionada, os 11 jogadores (ID, nome, posição), os respetivos índices e a data da recomendação.
