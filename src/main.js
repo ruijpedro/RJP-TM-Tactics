@@ -32,7 +32,7 @@ if(!Array.isArray(db.investments))db.investments=[];
 db.investments=sanitizeInvestmentList(db.investments);
 if(!Array.isArray(db.matchHistory))db.matchHistory=[];
 db.matchHistory=sanitizeOwnMatches(db.matchHistory);
-const state={rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null};
+const state={rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
 const $=id=>document.getElementById(id);
 const isNative=Capacitor.isNativePlatform();
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -129,31 +129,37 @@ function renderSquad(){
 }
 /** Jogos da própria equipa, independentes do observador de adversários. */
 function renderOwnMatches(formations){
- const summary=ownMatchSummary(db.matchHistory);
+ const summary=ownMatchSummary(db.matchHistory,{venue:state.reviewVenue,opponentLevel:state.reviewLevel});
  const today=new Date().toISOString().slice(0,10);
  const options=Object.keys(combinedFormations(db.formations));
  const first=formations?.[0]?.name||options[0]||'4-3-3';
+ const strengthLabels={desconhecido:'Por classificar',superior:'Mais forte',equivalente:'Força semelhante',inferior:'Mais fraco'};
+ const venueLabels={todos:'Todos os locais',casa:'Casa',fora:'Fora',neutro:'Neutro'};
+ const levelLabels={todos:'Todos os adversários',...strengthLabels};
  const value=n=>n==null?'—':num(n);
  const rows=summary.formations.map(r=>`<div class="match-stat"><div><b>${safe(r.formation)}</b><small>${r.games} jogos · ${r.wins}V / ${r.draws}E / ${r.losses}D${r.sampleSufficient?'':' · amostra curta'}</small></div><div><b>${value(r.ppg)} pts/jogo</b><small>Saldo ${r.goalsDifference>0?'+':''}${r.goalsDifference} · ${value(r.gdPerGame)} golos/jogo</small></div></div>`).join('');
- const history=db.matchHistory.map(m=>`<div class="match-stat"><div><b>${safe(m.date)} · ${safe(m.opponent)}</b><small>${safe(m.formation)} · ${safe(m.venue)} · ${m.gf>m.ga?'Vitória':m.gf===m.ga?'Empate':'Derrota'}</small>${m.notes?`<small>${safe(m.notes)}</small>`:''}</div><div class="match-result"><b>${m.gf}–${m.ga}</b><button type="button" class="btn danger tinybtn" data-action="deleteOwnMatch" data-id="${safe(m.id)}">Apagar</button></div></div>`).join('');
+ const history=db.matchHistory.map(m=>`<div class="match-stat"><div><b>${safe(m.date)} · ${safe(m.opponent)}</b><small>${safe(m.formation)} · ${safe(m.venue)} · ${m.gf>m.ga?'Vitória':m.gf===m.ga?'Empate':'Derrota'}</small><label class="match-level-label">Força do adversário<select data-match-level="${safe(m.id)}" aria-label="Força do adversário ${safe(m.opponent)}"><option value="desconhecido" ${m.opponentLevel==='desconhecido'?'selected':''}>Por classificar</option><option value="superior" ${m.opponentLevel==='superior'?'selected':''}>Mais forte</option><option value="equivalente" ${m.opponentLevel==='equivalente'?'selected':''}>Força semelhante</option><option value="inferior" ${m.opponentLevel==='inferior'?'selected':''}>Mais fraco</option></select></label>${m.notes?`<small>${safe(m.notes)}</small>`:''}</div><div class="match-result"><b>${m.gf}–${m.ga}</b><button type="button" class="btn danger tinybtn" data-action="deleteOwnMatch" data-id="${safe(m.id)}">Apagar</button></div></div>`).join('');
  return `<section class="panel"><div class="section-head"><div><h1>Resultados reais</h1><p>Histórico da tua equipa e desempenho observado por formação.</p></div><button class="btn" data-tab="analise">← Análise</button></div>
-  <div class="match-kpis"><div><small>Jogos</small><b>${summary.total.games}</b></div><div><small>V / E / D</small><b>${summary.total.wins} / ${summary.total.draws} / ${summary.total.losses}</b></div><div><small>Pontos/jogo</small><b>${value(summary.total.ppg)}</b></div><div><small>Golos +/−</small><b>${summary.total.gf} / ${summary.total.ga}</b></div></div>
-  <p class="tiny">Histórico introduzido manualmente; não é recolhido automaticamente do Trophy Manager.</p></section>
+  <div class="match-kpis"><div><small>Jogos na seleção</small><b>${summary.total.games} / ${summary.allTotal.games}</b></div><div><small>V / E / D</small><b>${summary.total.wins} / ${summary.total.draws} / ${summary.total.losses}</b></div><div><small>Pontos/jogo</small><b>${value(summary.total.ppg)}</b></div><div><small>Golos +/−</small><b>${summary.total.gf} / ${summary.total.ga}</b></div></div>
+  <p class="tiny">${summary.classification.known} adversários classificados · ${summary.classification.unknown} por classificar. Os resultados são introduzidos manualmente, não recolhidos do Trophy Manager.</p></section>
   <section class="panel"><h2>Registar jogo terminado</h2><form id="ownMatchForm">
    <div class="form-grid">
     <label>Data do jogo<input type="date" name="date" max="${today}" value="${today}" required /></label>
     <label>Adversário<input name="opponent" maxlength="95" placeholder="Nome do clube" required /></label>
-    <label>Formação utilizada<select name="formation" required>${options.map(n=>`<option value="${safe(n)}" ${n===first?'selected':''}>${safe(n)}</option>`).join('')}</select></label>
+    <label>Formação utilizada<input name="formation" list="knownFormations" value="${safe(first)}" maxlength="45" required /><datalist id="knownFormations">${options.map(n=>`<option value="${safe(n)}"></option>`).join('')}</datalist></label>
     <label>Local<select name="venue"><option value="casa">Casa</option><option value="fora">Fora</option><option value="neutro">Neutro</option></select></label>
+    <label>Força estimada do adversário<select name="opponentLevel"><option value="desconhecido">Por classificar</option><option value="superior">Mais forte</option><option value="equivalente">Força semelhante</option><option value="inferior">Mais fraco</option></select></label>
     <label>Golos marcados<input name="gf" type="number" min="0" max="30" value="0" required /></label>
     <label>Golos sofridos<input name="ga" type="number" min="0" max="30" value="0" required /></label>
    </div>
+   <p class="tiny">A força do adversário é uma classificação subjetiva. Se não tiveres fundamento, escolhe «Por classificar».</p>
    <label>Notas (facultativas)<textarea name="notes" rows="2" maxlength="300" placeholder="Rotação, expulsões, lesões e circunstâncias relevantes"></textarea></label>
    <button type="submit" class="btn primary">Guardar resultado</button>
   </form></section>
   <section class="panel"><h2>Formações utilizadas</h2>
-   ${rows||'<p class="muted">Ainda não há resultados registados.</p>'}
-   <p class="warning">Indicadores descritivos. Vitórias, pontos e saldo dependem também do adversário, dos titulares e do contexto. Não demonstram que uma formação é causalmente melhor. Até ${summary.minimumSample-1} jogos, assinalamos amostra curta.</p>
+   <div class="form-grid"><label>Local de jogo<select id="reviewVenue">${Object.entries(venueLabels).map(([v,label])=>`<option value="${v}" ${state.reviewVenue===v?'selected':''}>${label}</option>`).join('')}</select></label><label>Força do adversário<select id="reviewLevel">${Object.entries(levelLabels).map(([v,label])=>`<option value="${v}" ${state.reviewLevel===v?'selected':''}>${label}</option>`).join('')}</select></label></div>
+   ${rows||'<p class="muted">Sem jogos neste contexto. Altera os filtros ou regista novos resultados.</p>'}
+   ${summary.comparison?`<p class="tip"><b>Diferença observada:</b> ${safe(summary.comparison.first)} apresenta mais ${value(summary.comparison.ppgDifference)} pontos/jogo que ${safe(summary.comparison.second)} nesta seleção (${summary.comparison.firstGames} vs ${summary.comparison.secondGames} jogos). Isto não representa vantagem prevista.</p>`:'<p class="muted">Sem duas formações com pelo menos cinco jogos cada nesta seleção. Cinco jogos são apenas um limiar de apresentação, não uma amostra estatisticamente robusta.</p>'}<p class="warning">Resultados descritivos. Mesmo filtrando local e força subjetiva do adversário, não controlamos todas as diferenças entre jogos. Não demonstram causalidade nem alteram automaticamente os pesos do motor tático.</p>
    <p class="tiny">O índice atual do motor não corresponde necessariamente ao plantel e à condição física na data desses jogos.</p></section>
   <section class="panel"><div class="section-head"><div><h2>Histórico</h2><p>${db.matchHistory.length} jogos guardados localmente (máximo 100)</p></div><button class="btn" data-action="backupFull">Exportar backup</button></div>
    ${history||'<p class="muted">Regista o primeiro jogo para iniciar o histórico.</p>'}
@@ -605,6 +611,14 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
  if(action==='demo'||action==='clear'){if(!confirm('Substituir o plantel atual pelos jogadores de demonstração? Exporta antes os dados que pretendes conservar.'))return;db={...db,players:demoPlayers,demo:true,updated:null,club:''};state.tab='analise';state.formation='auto';persist();render();return;}
 }
 function onChange(e){
+ if(e.target.id==='reviewVenue'||e.target.id==='reviewLevel'){
+  const key=e.target.id==='reviewVenue'?'reviewVenue':'reviewLevel';state[key]=e.target.value;render();return;
+ }
+ if(e.target.hasAttribute('data-match-level')){
+  const match=db.matchHistory.find(m=>m.id===e.target.dataset.matchLevel);
+  if(match){match.opponentLevel=e.target.value;db.matchHistory=sanitizeOwnMatches(db.matchHistory);persist();render();notify('Classificação do adversário atualizada.');}
+  return;
+ }
  if(['opponentName','opponentDate','opponentVenue','opponentNotes'].includes(e.target.id)){
   const key={opponentName:'name',opponentDate:'date',opponentVenue:'venue',opponentNotes:'notes'}[e.target.id];
   db.opponent[key]=e.target.value.trim().slice(0,key==='notes'?350:110);persist();render();return;

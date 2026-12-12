@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {normalizeOwnMatch,sanitizeOwnMatches,ownMatchSummary} from '../src/match-review.js';
 
 const base={id:'m1',date:'2026-11-10',opponent:'Atlético',formation:'4-3-3',venue:'casa',gf:2,ga:1};
@@ -39,4 +40,56 @@ test('calcula resultados e médias por formação sem inferir probabilidade de g
 test('limita o histórico a 100 jogos e preserva novos campos no backup',()=>{
  const rows=Array.from({length:120},(_,i)=>({...base,id:'m'+i,date:'2026-11-'+String((i%28)+1).padStart(2,'0')}));
  assert.equal(sanitizeOwnMatches(rows,{today:'2026-12-12'}).length,100);
+});
+
+test('registos antigos mantêm-se válidos, com força do adversário por classificar',()=>{
+ const old=normalizeOwnMatch(base,{today:'2026-12-12'});
+ assert.equal(old.opponentLevel,'desconhecido');
+ assert.equal(sanitizeOwnMatches([base],{today:'2026-12-12'}).length,1);
+ assert.throws(()=>normalizeOwnMatch({...base,opponentLevel:'mais ou menos'}, {today:'2026-12-12'}));
+});
+test('filtra local e nível sem misturar confrontos não equivalentes',()=>{
+ const rows=[
+  {...base,id:'a',opponentLevel:'superior'},
+  {...base,id:'b',date:'2026-11-11',gf:3,ga:0,venue:'fora',opponentLevel:'inferior'},
+  {...base,id:'c',date:'2026-11-12',gf:0,ga:2,opponentLevel:'equivalente',formation:'4-4-2'},
+  {...base,id:'d',date:'2026-11-13',gf:1,ga:1},
+ ];
+ const all=ownMatchSummary(rows,{venue:'todos',opponentLevel:'todos'});
+ assert.equal(all.allTotal.games,4);
+ assert.equal(all.classification.known,3);
+ assert.equal(all.classification.unknown,1);
+ const comparable=ownMatchSummary(rows,{venue:'casa',opponentLevel:'superior'});
+ assert.equal(comparable.total.games,1);
+ assert.equal(comparable.total.points,3);
+ assert.equal(comparable.formations.length,1);
+ assert.equal(comparable.evidence,'insuficiente');
+ const weak=ownMatchSummary(rows,{venue:'fora',opponentLevel:'inferior'});
+ assert.equal(weak.total.games,1);
+ assert.equal(weak.total.gf,3);
+ assert.throws(()=>ownMatchSummary(rows,{venue:'internacional'}));
+});
+test('diferença de pontos entre formações só aparece com amostras mínimas nas mesmas condições',()=>{
+ const rows=[];
+ for(let i=0;i<5;i++){
+  rows.push({...base,id:'a-'+i,date:'2026-11-'+String(i+1).padStart(2,'0'),opponentLevel:'equivalente',venue:'casa',formation:'4-3-3',gf:2,ga:1});
+  rows.push({...base,id:'b-'+i,date:'2026-11-'+String(i+11).padStart(2,'0'),opponentLevel:'equivalente',venue:'casa',formation:'4-4-2',gf:1,ga:1});
+ }
+ const filtered=ownMatchSummary(rows,{venue:'casa',opponentLevel:'equivalente'});
+ assert.equal(filtered.comparison.first,'4-3-3');
+ assert.equal(filtered.comparison.second,'4-4-2');
+ assert.equal(filtered.comparison.ppgDifference,2);
+ assert.equal(filtered.comparison.firstGames,5);
+ assert.equal(filtered.evidence,'amostra-minima-comparavel');
+ assert.match(filtered.note,/não demonstram causalidade/);
+ const tooNarrow=ownMatchSummary(rows,{venue:'fora',opponentLevel:'equivalente'});
+ assert.equal(tooNarrow.comparison,null);
+ assert.equal(tooNarrow.evidence,'sem-jogos');
+});
+test('interface inclui editor dos jogos antigos, filtros e preserva backup',()=>{
+ const source=fs.readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+ assert.match(source,/data-match-level/);
+ assert.match(source,/id="reviewVenue"/);
+ assert.match(source,/id="reviewLevel"/);
+ assert.match(source,/matchHistory:sanitizeOwnMatches\(d\.matchHistory\)/);
 });
