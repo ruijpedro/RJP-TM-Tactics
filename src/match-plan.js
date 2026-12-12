@@ -49,6 +49,20 @@ export function sanitizeMatchPlans(input,{limit=60}={}){
  }
  return output.sort((a,b)=>b.matchDate.localeCompare(a.matchDate)||b.id.localeCompare(a.id)).slice(0,limit);
 }
+/**
+ * Compara apenas a identidade dos 11 titulares, independentemente da ordem.
+ * Não presume que terem sido os mesmos implique posições táticas idênticas.
+ */
+export function compareActualEleven(plan,actualStarters){
+ if(!plan?.starters?.length||!Array.isArray(actualStarters)||actualStarters.length!==11)return null;
+ const chosen=new Set(actualStarters.map(x=>String(x.id)));
+ if(chosen.size!==11)return null;
+ const planned=new Set(plan.starters.map(x=>String(x.id)));
+ const missing=plan.starters.filter(x=>!chosen.has(String(x.id))).map(x=>({id:String(x.id),name:x.name}));
+ const added=actualStarters.filter(x=>!planned.has(String(x.id))).map(x=>({id:String(x.id),name:x.name}));
+ return {sameEleven:missing.length===0&&added.length===0,common:11-missing.length,
+  removed:missing,added,changes:added.length};
+}
 /** Confere apenas se o sistema tático recomendado coincidiu com o utilizado.
  * A escala 0–100 é uma estimativa interna e não se confronta com golos reais.
  */
@@ -67,12 +81,17 @@ export function evaluateMatchPlans(plans,matches){
    recommended:p.formation,used:usedFormation,
    followedFormation:p.formation===usedFormation,
    indexAtDecision:p.index,result:`${m.gf}–${m.ga}`,
+   actualEleven:compareActualEleven(p,m.actualStarters),
    outcome:m.gf>m.ga?'vitória':m.gf===m.ga?'empate':'derrota'
   });
  }
  const followed=linked.filter(x=>x.followedFormation).length;
+ const compared=linked.filter(x=>x.actualEleven!==null);
+ const identical=compared.filter(x=>x.actualEleven.sameEleven).length;
  return {total:saved.length,linked:linked.length,pending:saved.length-linked.length,
   followed,changed:linked.length-followed,
+  actualCompared:compared.length,actualIdentical:identical,actualDifferent:compared.length-identical,
+  actualUnverified:linked.length-compared.length,
   rows:linked.sort((a,b)=>String(b.matchDate).localeCompare(String(a.matchDate))),
-  note:'A coincidência de formação não confirma que os onze titulares tenham sido os mesmos nem demonstra impacto causal da recomendação.'};
+  note:'O onze efetivamente utilizado é declarado pelo utilizador. A comparação identifica os mesmos jogadores, mas não confirma posições, minutos ou influência causal no resultado.'};
 }
