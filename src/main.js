@@ -38,7 +38,7 @@ if(!Array.isArray(db.matchHistory))db.matchHistory=[];
 db.matchHistory=sanitizeOwnMatches(db.matchHistory);
 if(!Array.isArray(db.matchPlans))db.matchPlans=[];
 db.matchPlans=sanitizeMatchPlans(db.matchPlans);
-const state={reportDraft:null,nativeDomMatchCapable:false,actualElevenSuggestion:null,actualElevenMatch:null,rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
+const state={importStage:'preview',reportDraft:null,nativeDomMatchCapable:false,actualElevenSuggestion:null,actualElevenMatch:null,rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
 const $=id=>document.getElementById(id);
 const isNative=Capacitor.isNativePlatform();
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -54,9 +54,9 @@ function render(){
  <header class="topbar"><div class="brand"><img src="./icons/icon.svg" alt=""/><div><strong>RJP TM <em>TACTICS</em></strong><small>ASSISTENTE DE TREINADOR · V${safe(APP_VERSION)}</small></div></div><button class="top-action" id="otaCheck" title="Verificar atualização">↻ Atualizar</button><button class="top-action" data-action="openTM" title="Abrir Trophy Manager">↗ <span>Jogar TM</span></button></header>
  <main class="main">
   <section class="topnote ${db.demo?'demo':'real'}"><span class="dot"></span>${db.demo?'MODO DEMONSTRAÇÃO — 23 jogadores fictícios':safe(db.club||'PLANTEL IMPORTADO')+' · '+db.players.length+' jogadores'}<span class="small">${db.demo?'Importa o teu plantel real para obter recomendações úteis.':db.updated?'Atualizado '+new Date(db.updated).toLocaleString('pt-PT'):''}</span></section>
-  ${state.tab==='analise'?renderAnalysis(selection,result):state.tab==='plantel'?renderSquad():state.tab==='comparar'?renderCompare():state.tab==='taticas'?renderTactics():state.tab==='desenvolver'?renderDevelopment():state.tab==='adversario'?renderOpponent(result):state.tab==='resultados'?renderOwnMatches(result):state.tab==='investir'?renderInvestments():state.tab==='importar'?renderImport():renderSettings()}
+  ${state.tab==='analise'?renderAnalysis(selection,result):state.tab==='plantel'?renderSquad():state.tab==='comparar'?renderCompare():state.tab==='taticas'?renderTactics():state.tab==='desenvolver'?renderDevelopment():state.tab==='adversario'?renderOpponent(result):state.tab==='resultados'?renderOwnMatches(result):state.tab==='investir'?renderInvestments():state.tab==='importar'?renderImportHub():renderSettings()}
  </main>
- <nav class="bottom-nav" aria-label="Menu"><button class="${state.tab==='analise'?'active':''}" data-tab="analise"><b>▦</b>Análise</button><button class="${state.tab==='plantel'?'active':''}" data-tab="plantel"><b>♟</b>Plantel</button><button class="${state.tab==='comparar'?'active':''}" data-tab="comparar"><b>⇄</b>Comparar</button><button class="${state.tab==='taticas'?'active':''}" data-tab="taticas"><b>▤</b>Táticas</button><button class="${state.tab==='desenvolver'?'active':''}" data-tab="desenvolver"><b>↗</b>Treino +</button><button class="${state.tab==='investir'?'active':''}" data-tab="investir"><b>€</b>Mercado</button><button class="${state.tab==='adversario'?'active':''}" data-tab="adversario"><b>◉</b>Adversário</button><button class="${state.tab==='importar'?'active':''}" data-tab="importar"><b>⇩</b>Importar</button><button class="${state.tab==='definicoes'?'active':''}" data-tab="definicoes"><b>⚙</b>Opções</button></nav>
+ <nav class="bottom-nav" aria-label="Menu"><button class="${state.tab==='analise'?'active':''}" data-tab="analise"><b>▦</b>Análise</button><button class="${state.tab==='plantel'?'active':''}" data-tab="plantel"><b>♟</b>Plantel</button><button class="${state.tab==='importar'?'active':''}" data-tab="importar"><b>⇩</b>Importar TM</button><button class="${state.tab==='comparar'?'active':''}" data-tab="comparar"><b>⇄</b>Comparar</button><button class="${state.tab==='taticas'?'active':''}" data-tab="taticas"><b>▤</b>Táticas</button><button class="${state.tab==='desenvolver'?'active':''}" data-tab="desenvolver"><b>↗</b>Treino +</button><button class="${state.tab==='investir'?'active':''}" data-tab="investir"><b>€</b>Mercado</button><button class="${state.tab==='adversario'?'active':''}" data-tab="adversario"><b>◉</b>Adversário</button><button class="${state.tab==='definicoes'?'active':''}" data-tab="definicoes"><b>⚙</b>Opções</button></nav>
  <div id="toast" class="toast hidden" role="status"></div>
  ${state.detail?renderDetails():''}
  ${state.edit?renderEdit():''}
@@ -326,6 +326,39 @@ function renderHeadToHead(result){
  return `<div class="compare-summary"><div class="compare-person ${winner?.id===a.id?'compare-winner':''}"><small>Jogador A</small><b>${safe(a.name)}</b>${badge(aScore)}<small>Adaptação ${Math.round(result.aFit*100)}% · base ${num(result.aBase)}</small></div><div class="versus">VS</div><div class="compare-person ${winner?.id===b.id?'compare-winner':''}"><small>Jogador B</small><b>${safe(b.name)}</b>${badge(bScore)}<small>Adaptação ${Math.round(result.bFit*100)}% · base ${num(result.bBase)}</small></div></div>
  <p class="comparison-verdict">${winner?`<b>${safe(winner.name)}</b> tem vantagem estimada de <b>${num(Math.abs(delta))} pontos</b> para ${safe(POSITION_NAMES[result.position])}.`:'Os dois apresentam exatamente o mesmo índice nesta posição.'}</p>
  <h3>Atributos mais relevantes nesta posição</h3><div class="skill-compare-head"><span>${safe(a.name)}</span><span>Atributo</span><span>${safe(b.name)}</span></div><div class="skill-comparison">${skills.slice(0,9).map(sk=>`<div class="skill-comparison-row"><b class="${sk.delta>0?'stat-lead':''}">${sk.a}</b><span>${safe(sk.label)}</span><b class="${sk.delta<0?'stat-lead':''}">${sk.b}</b></div>`).join('')}</div><p class="tiny">A vantagem global inclui posição, rotina e condição. Os atributos estão na escala original 0–20.</p>`;
+}
+/**
+ * Entrada única para dados do Trophy Manager.
+ * Estado de navegação transitório: não migra nem altera backups antigos.
+ */
+function renderImportHub(){
+ const stage=state.importStage;
+ const item=(key,icon,label,meta)=>`<button type="button" class="import-stage ${stage===key?'active':''}" data-action="importStage" data-stage="${key}" aria-pressed="${stage===key}" aria-controls="import-stage-content"><b>${icon} ${label}</b><small>${meta}</small></button>`;
+ const counts=`${db.matchHistory.length} jogos registados · ${db.matchPlans.length} planos pré-jogo`;
+ return `<section class="panel import-hub-head"><div class="section-head"><div><h1>⇩ Importar TM</h1><p>Pré-jogo, pós-jogo e plantel num único separador. Mantemos a confirmação manual antes de guardar informações do jogo.</p></div></div>
+  <div class="import-stage-tabs" role="group" aria-label="Tipo de importação">
+   ${item('preview','📅','Pré-jogo','Preview')}${item('post','⚽','Pós-jogo','Relatório')}${item('plantel','♟','Plantel','Jogadores')}
+  </div>
+  <p class="tiny">Recolha direta apenas no navegador integrado da APK. Na WebApp podes colar os textos do TM. A app não altera táticas, jogadores ou resultados no Trophy Manager.</p>
+ </section>
+ <div id="import-stage-content">
+ ${stage==='preview'
+  ?`${renderPreviewPanel()}<section class="panel"><div class="section-head"><div><h2>Preparar o próximo jogo</h2><p>${safe(db.opponent?.name||'Ainda sem adversário confirmado')}${db.opponent?.date?' · '+safe(db.opponent.date):''}</p></div><button class="btn primary" data-tab="adversario">Analisar adversário →</button></div><p class="tiny">Confirma os dados importados acima antes de comparar formações ou guardar o onze recomendado.</p><button class="btn" data-tab="analise">Ver melhor onze →</button></section>`
+  :stage==='post'
+   ?`${renderPostgameImport()}<section class="panel"><div class="section-head"><div><h2>Resultados e auditoria</h2><p>${counts}. Consulta titulares, estatísticas e comparação com o plano.</p></div><button class="btn primary" data-tab="resultados">Ver pós-jogo →</button></div>${db.matchHistory.length?`<p class="tiny">Último resultado: ${safe(db.matchHistory[0].date)} · ${safe(db.matchHistory[0].opponent)} — ${db.matchHistory[0].gf}–${db.matchHistory[0].ga}.</p>`:''}</section>`
+   :renderImport()}
+ </div>`;
+}
+function renderPostgameImport(){
+ return `${renderImportedMatchReport()}<section class="panel">
+  <div class="section-head"><div><h2>Importar relatório do Trophy Manager</h2><p>Jogo concluído, resultado e estatísticas.</p></div></div>
+  <button class="btn primary full" type="button" data-action="openTMReport">⇩ Abrir relatório no TM</button>
+  <p class="tiny">Na APK: abre o jogo concluído → Relatório → toca em «⇩ Jogo» (APK com navegador atualizado) ou «⇩ Preview» (APK antiga). Regressa à RJP para rever os campos.</p>
+  <details><summary>Alternativa: colar o texto do relatório</summary><p class="tiny">Disponível também na WebApp. Copia o texto da página oficial do TM e cola-o aqui. A origem do texto colado não pode ser verificada automaticamente.</p>
+  <textarea id="matchReportPaste" rows="6" maxlength="30000" placeholder="A.D.C.R.Pereira&#10;3 - 1&#10;União Desportiva de Leiria&#10;Relatório do Jogo&#10;..."></textarea>
+  <button type="button" class="btn" data-action="parsePastedMatchReport">Analisar relatório colado</button></details>
+  <p class="warning">Não confundas o marcador em direto com o relatório final. Os 11 titulares só ficam confirmados após validação.</p>
+ </section>`;
 }
 function renderImport(){return `<section class="panel"><h1>Importar plantel</h1><p>Na <b>APK Android</b>, podes abrir o TM dentro da aplicação e recolher os jogadores da página <b>Plantel → Jogadores</b>, mediante toque no botão de importação.</p><button class="btn primary full" data-action="openTM">↗ Abrir Trophy Manager ${isNative?'na APP':'no navegador'}</button><p class="info">${isNative?'No navegador integrado fazes login no TM uma vez. A sessão é independente do Edge. Na página do plantel toca em “Importar plantel”.':'Na versão Web, usa um ficheiro JSON/CSV exportado ou introduz os jogadores manualmente. Não é possível ler a sessão privada do Edge a partir desta página.'}</p></section>
  <section class="panel"><h2>Ficheiro JSON ou CSV</h2><p>Aceita campos TM como <code>id,name,fp,age,asi,rec,routine,str,sta,pac,mar,tac,...</code> (guarda-redes: <code>han,one,ref,ari,jum,com,kic,thr</code>).</p><label class="btn secondary full upload">⇩ Selecionar ficheiro <input type="file" id="importFile" accept=".json,.csv,application/json,text/csv" hidden /></label><label class="form-label" for="jsonInput">Ou cola aqui JSON com <code>players_ar</code> ou um array de jogadores</label><textarea id="jsonInput" rows="5" placeholder='{"players":[{"name":"Exemplo","fp":"M C","pas":14,"tec":15,"wor":13}]}'></textarea><button class="btn" data-action="pasteImport">Analisar texto colado</button></section>
