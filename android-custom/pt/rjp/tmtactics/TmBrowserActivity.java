@@ -151,8 +151,8 @@ public class TmBrowserActivity extends Activity {
         String js="(function(){try{"+
           "var t=document.body?document.body.innerText:'';"+
           "var s=(typeof SESSION!=='undefined'?SESSION:window.SESSION)||{};"+
-          "var links=Array.from(document.querySelectorAll('a[href]')).filter(function(a){try{var u=new URL(a.href);return u.origin===location.origin&&/^\\/players\\/\\d+(?:\\/|$)/.test(u.pathname)}catch(e){return false}}).slice(0,400).map(function(a){var row=a.closest('tr,li');return {id:new URL(a.href).pathname.split('/')[2],name:(a.innerText||a.title||'').trim().slice(0,100),row:row?(row.innerText||'').trim().slice(0,250):'',visible:!!a.getClientRects().length}}).filter(function(a){return a.visible});"+
-          "return JSON.stringify({title:document.title,url:location.href,text:t.slice(0,25000),club:s.clubname||'',playerLinks:links});"+
+          "var links=Array.from(document.querySelectorAll('a[href]')).filter(function(a){try{var u=new URL(a.href);return u.origin===location.origin&&/^\\/players\\/\\d+(?:\\/|$)/.test(u.pathname)&&a.getClientRects().length&&getComputedStyle(a).visibility==='visible'}catch(e){return false}}).slice(0,250).map(function(a){var tags=[],e=a;for(var i=0;e&&i<6;i++,e=e.parentElement){tags.push([e.id,e.getAttribute('class'),e.getAttribute('data-role')].filter(Boolean).join(' ').slice(0,180))}return {playerId:new URL(a.href).pathname.split('/')[2],tags:tags}});"+
+          "return JSON.stringify({title:document.title,url:location.href,text:t.slice(0,25000),club:s.clubname||'',domLinks:links});"+
           "}catch(e){return JSON.stringify({error:String(e.message||e)});}})()";
         web.evaluateJavascript(js,value->{
             try{
@@ -161,7 +161,7 @@ public class TmBrowserActivity extends Activity {
                 JSONObject payload=new JSONObject((String)decoded);
                 if(payload.has("error"))throw new Exception(payload.optString("error"));
                 if(payload.optString("text").trim().length()<30)throw new Exception("A página ainda não carregou ou não tem texto. Abre o Preview do próximo jogo.");
-                if(payload.toString().length()>130000)throw new Exception("A página é demasiado grande.");
+                if(payload.toString().length()>500000)throw new Exception("A página é demasiado grande.");
                 new AlertDialog.Builder(this)
                   .setTitle("Importar página TM")
                   .setMessage("A APP irá analisar localmente o texto visível desta página. Confirma o adversário no ecrã seguinte. Não serão lidas passwords nem enviados dados a servidores externos.")
