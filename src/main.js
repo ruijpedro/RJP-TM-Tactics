@@ -529,6 +529,12 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
  if(el.dataset.tab){state.tab=el.dataset.tab;state.detail=null;state.edit=null;render();window.scrollTo(0,0);return;}
  if(el.dataset.form){state.formation=el.dataset.form;state.tab='analise';render();return;}
  if(el.dataset.player){state.detail=el.dataset.player;render();return;}
+ if(action==='deleteMatchPlan'){
+  const id=el.dataset.id;
+  if(db.matchHistory.some(m=>m.planId===id)){notify('O plano já está associado a um resultado. Mantém-no para preservar o histórico.',true);return;}
+  if(!confirm('Eliminar este plano pré-jogo ainda não utilizado?'))return;
+  db.matchPlans=db.matchPlans.filter(p=>p.id!==id);persist();render();notify('Plano eliminado.');return;
+ }
  if(action==='deleteOwnMatch'){
   if(!confirm('Eliminar este resultado do histórico?'))return;
   db.matchHistory=db.matchHistory.filter(m=>m.id!==el.dataset.id);
@@ -663,12 +669,33 @@ function onChange(e){
  if(e.target.id==='devPosition'){state.devPosition=e.target.value;render();return;}
  if(e.target.id==='formationChoice'){state.formation=e.target.value;render();}if(e.target.id==='roleChoice'){state.position=e.target.value;state.compareA=null;state.compareB=null;render();}if(e.target.id==='compareA'||e.target.id==='compareB'){state[e.target.id]=e.target.value;render();}}
 function onSubmit(e){
+ if(e.target.id==='pregamePlanForm'){
+  e.preventDefault();
+  const data=Object.fromEntries(new FormData(e.target).entries());
+  const today=new Date().toISOString().slice(0,10);
+  if(String(data.matchDate||'')<today){notify('Guarda um plano para hoje ou para um jogo futuro.',true);return;}
+  const options={maxForeigners:db.maxForeigners,clubCountry:db.clubCountry};
+  const candidates=compareFormations(db.players,db.formations,options);
+  const chosen=state.formation==='auto'?candidates[0]:candidates.find(x=>x.name===state.formation)||candidates[0];
+  try{
+   const plan=createMatchPlan({id:'rjp-plan-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),opponent:data.opponent,matchDate:data.matchDate,lineup:chosen});
+   db.matchPlans=sanitizeMatchPlans([plan,...db.matchPlans]);
+   persist();state.tab='resultados';render();notify('Onze recomendado guardado para comparação pós-jogo.');
+  }catch(error){notify(error.message,true);}
+  return;
+ }
  if(e.target.id==='ownMatchForm'){
   e.preventDefault();
   const raw=Object.fromEntries(new FormData(e.target).entries());
   raw.id='own-'+Date.now()+'-'+Math.random().toString(36).slice(2,7);
   try{
    const match=normalizeOwnMatch(raw);
+   if(match.planId){
+    const plan=db.matchPlans.find(x=>x.id===match.planId);
+    if(!plan)throw Error('Plano pré-jogo inexistente.');
+    if(db.matchHistory.some(m=>m.planId===match.planId))throw Error('Este plano já está associado a outro jogo.');
+    if(plan.matchDate!==match.date)throw Error('A data do resultado não coincide com o plano selecionado.');
+   }
    db.matchHistory=sanitizeOwnMatches([match,...db.matchHistory]);
    persist();render();notify('Resultado guardado. Estatísticas atualizadas.');
   }catch(error){notify(error.message,true);}
