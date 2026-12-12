@@ -721,6 +721,13 @@ async function openTM(page='players'){if(!isNative){window.open(page==='market'?
  try{await TMBridge.openBrowser({page});}catch(e){notify('Navegador não disponível nesta compilação. '+e.message,true);}}
 function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-form],[data-player]');if(!el)return;
  const action=el.dataset.action;
+ if(action==='compareLowForm'){
+  const player=db.players.find(p=>String(p.id)===el.dataset.playerid);
+  const candidate=db.players.find(p=>String(p.id)===el.dataset.candidateid);
+  if(!player||!candidate)return;
+  state.tab='comparar';state.compareA=String(player.id);state.compareB=String(candidate.id);
+  state.position=el.dataset.position;render();window.scrollTo(0,0);return;
+ }
  if(action==='importStage'){
   const stage=el.dataset.stage;
   if(!['preview','post','plantel'].includes(stage))return;
@@ -902,6 +909,12 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
  if(action==='demo'||action==='clear'){if(!confirm('Substituir o plantel atual pelos jogadores de demonstração? Exporta antes os dados que pretendes conservar.'))return;db={...db,players:demoPlayers,demo:true,updated:null,club:''};state.tab='analise';state.formation='auto';persist();render();return;}
 }
 function onChange(e){
+ if(e.target.id==='formPlayerChoice'){
+  state.formPlayerId=e.target.value;render();return;
+ }
+ if(e.target.id==='ratingEvidenceMatch'){
+  state.ratingEvidenceMatchId=e.target.value;render();return;
+ }
  if(e.target.id==='reviewVenue'||e.target.id==='reviewLevel'){
   const key=e.target.id==='reviewVenue'?'reviewVenue':'reviewLevel';state[key]=e.target.value;render();return;
  }
@@ -929,6 +942,25 @@ function onChange(e){
  if(e.target.id==='devPosition'){state.devPosition=e.target.value;render();return;}
  if(e.target.id==='formationChoice'){state.formation=e.target.value;render();}if(e.target.id==='roleChoice'){state.position=e.target.value;state.compareA=null;state.compareB=null;render();}if(e.target.id==='compareA'||e.target.id==='compareB'){state[e.target.id]=e.target.value;render();}}
 function onSubmit(e){
+ if(e.target.id==='matchRatingEvidenceForm'){
+  e.preventDefault();
+  try{
+   const data=Object.fromEntries(new FormData(e.target).entries());
+   const match=db.matchHistory.find(m=>m.id===data.matchId);
+   const item=match?.reportEvidence?.ratings?.[Number(data.evidenceIndex)];
+   const player=db.players.find(p=>String(p.id)===data.playerId);
+   if(!match||!item||!player)throw Error('Confirma o jogo, a nota e o jogador do teu plantel.');
+   const origin=match.reportEvidence.sourceKind==='manual'?'texto-confirmado':'tm-confirmado';
+   const current=match.playerRatings||[];
+   if(current.some(r=>r.playerId===String(player.id))&&!confirm('Já existe uma nota deste jogador neste jogo. Substituir?'))return;
+   const parsed=normalizePlayerMatchRating({playerId:player.id,playerName:player.name,rating:item.rating,origin});
+   if(!current.some(r=>r.playerId===parsed.playerId)&&current.length>=30)throw Error('Limite de 30 classificações por jogo.');
+   match.playerRatings=sanitizePlayerMatchRatings([parsed,...current.filter(r=>r.playerId!==parsed.playerId)]);
+   state.ratingEvidenceMatchId=match.id;state.formPlayerId=String(player.id);
+   persist();render();notify('Classificação associada ao jogador e evolução atualizada.');
+  }catch(error){notify(error.message,true);}
+  return;
+ }
  if(e.target.id==='matchRatingForm'){
   e.preventDefault();
   try{
