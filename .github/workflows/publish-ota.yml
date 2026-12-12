@@ -1,6 +1,11 @@
 name: Publicar OTA 1.10.3
 on:
   workflow_dispatch:
+  # Ativação única: integra a 1.10.3 já validada no ramo principal.
+  push:
+    branches: [main]
+    paths:
+      - 'package.json'
 permissions:
   contents: write
 concurrency:
