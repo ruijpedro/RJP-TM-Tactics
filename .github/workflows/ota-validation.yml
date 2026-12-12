@@ -1,7 +1,9 @@
 name: Validate OTA and Android
 on:
   push:
-    branches: [feature/scouting-plantel-v1]
+    branches: [feature/scouting-plantel-v1, feature/tm-tactics-1.10.3-quality]
+  pull_request:
+    branches: [main, feature/scouting-plantel-v1]
   workflow_dispatch:
 jobs:
   validate:
