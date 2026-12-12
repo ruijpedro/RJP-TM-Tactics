@@ -45,6 +45,9 @@ jobs:
         with:
           packages: 'platform-tools'
 
+      - name: Preparar cache Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Garantir Android SDK 35
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
@@ -90,11 +93,24 @@ jobs:
           echo '### APK de teste: assinatura temporária' >> "$GITHUB_STEP_SUMMARY"
           echo 'Pode exigir desinstalar a APK anterior. Faz uma exportação dos dados antes de reinstalar.' >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Compilar APK debug
+      - name: Compilar APK debug (com recuperação de falhas Maven)
         working-directory: android
+        shell: bash
         run: |
+          set -euo pipefail
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          for attempt in 1 2 3; do
+            echo "Compilação Android: tentativa $attempt/3."
+            if ./gradlew assembleDebug --no-daemon --max-workers=2; then
+              echo "Gradle terminou com sucesso."
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Gradle falhou após três tentativas."
+              exit 1
+            fi
+            sleep $((attempt * 60))
+          done
 
       - name: Publicar APK para transferência
         uses: actions/upload-artifact@v4
