@@ -112,6 +112,50 @@ jobs:
             sleep $((attempt * 60))
           done
 
+      # Certificado público da APK, para comparação com o da instalação atual.
+      # Nunca imprimir nem carregar a chave privada no artifact.
+      - name: Verificar identidade da assinatura APK
+        shell: bash
+        env:
+          EXPECTED_SHA256: ${{ secrets.RJP_ANDROID_EXPECTED_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          test -f "$APK"
+          test -x "$SIGNER"
+          digest=$("$SIGNER" verify --print-certs "$APK" | sed -n 's/.*Signer #1 certificate SHA-256 digest: //p' | head -n 1 | tr '[:lower:]' '[:upper:]')
+          if ! [[ "$digest" =~ ^[0-9A-F]{64}$ ]]; then
+            echo "::error::Certificado SHA-256 não identificado na APK."
+            exit 1
+          fi
+          expected=$(printf '%s' "$EXPECTED_SHA256" | tr -d ':[:space:]' | tr '[:lower:]' '[:upper:]')
+          if [ -n "$expected" ] && [ "$expected" != "$digest" ]; then
+            echo "::error::O certificado não corresponde ao certificado esperado. APK bloqueada para evitar atualizações incompatíveis."
+            exit 1
+          fi
+          {
+            echo "### Identidade da assinatura Android"
+            echo "Modo: $RJP_SIGN_MODE"
+            echo "Certificado SHA-256 público: \`$digest\`"
+            if [ "$RJP_SIGN_MODE" = "chave-temporaria" ]; then
+              echo "**Apenas testes.** Não instalar por cima da APK atual sem comparar certificados."
+            elif [ -z "$expected" ]; then
+              echo "**Não verificado contra a APK atual.** Configura RJP_ANDROID_EXPECTED_CERT_SHA256 para exigir correspondência."
+            else
+              echo "Certificado corresponde ao fingerprint de referência configurado."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf 'APK version: %s\nSigning mode: %s\nCertificate SHA-256: %s\n' \
+            "$(node -p "require('./package.json').version")" "$RJP_SIGN_MODE" "$digest" > android-signing-info.txt
+
+      - name: Publicar diagnóstico da assinatura
+        uses: actions/upload-artifact@v4
+        with:
+          name: RJP-TM-Tactics-Assinatura-Publica
+          path: android-signing-info.txt
+          retention-days: 30
+
       - name: Publicar APK para transferência
         uses: actions/upload-artifact@v4
         with:
