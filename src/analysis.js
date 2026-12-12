@@ -132,8 +132,63 @@ export function suitability(p,position){
   return 1-(Math.abs(l-line)*.14+Math.abs(b-side)*.13);
  })),.35,.94);
 }
+/** A mesma regra de elegibilidade é utilizada na contagem, no onze e no banco. */
+export function unavailableReason(p){
+ if(!p)return 'sem-dados';
+ if(p.excluded)return 'excluido';
+ const injury=String(p.inj??'').trim();
+ if(injury!==''&&injury!=='0')return 'lesionado';
+ const suspension=String(p.ban??'').trim().toLowerCase();
+ if(suspension!==''&&suspension!=='0'&&suspension!=='g')return 'suspenso';
+ return null;
+}
+export function isPlayerAvailable(p){return unavailableReason(p)===null;}
+export function availabilitySummary(roster=[]){
+ const result={total:0,available:0,lesionado:0,suspenso:0,excluido:0};
+ for(const p of roster){
+  result.total++;
+  const reason=unavailableReason(p);
+  if(!reason)result.available++;
+  else if(Object.hasOwn(result,reason))result[reason]++;
+ }
+ return result;
+}
+/** Separação entre atributos técnicos, adaptação e índice ajustado. */
+export function playerPositionProfile(player,{limit=5}={}){
+ if(!player)return [];
+ const preferred=parsePositions(player.fp),isGoalkeeper=preferred.includes('GK');
+ const available=isPlayerAvailable(player);
+ const max=Math.min(15,Math.max(1,Number.isFinite(limit)?Math.trunc(limit):5));
+ return POSITIONS.filter(pos=>isGoalkeeper?pos==='GK':pos!=='GK').map(pos=>{
+  const technical=rawScore(player,pos);
+  const fit=suitability(player,pos);
+  const adapted=technical*fit;
+  const adjusted=available?rating(player,pos):null;
+  return {pos,natural:preferred.includes(pos),technical,fit,adapted,adjusted,positionalLoss:technical-adapted};
+ }).sort((a,b)=>(b.adjusted??b.adapted)-(a.adjusted??a.adapted)||b.technical-a.technical).slice(0,max);
+}
+/** Comparação de dois onzes otimizados; não equivale à probabilidade de ganhar. */
+export function compareFormationLineups(current,other){
+ if(!current?.starters?.length||!other?.starters?.length)return null;
+ const oldIds=new Set(current.starters.map(x=>String(x.player.id)));
+ const newIds=new Set(other.starters.map(x=>String(x.player.id)));
+ const sectors=[
+  ['GR',['GK']],['Defesa',['DC','DL','DR']],['Médio defensivo',['DMC','DML','DMR']],
+  ['Meio-campo',['MC','ML','MR']],['Ataque intermédio',['OMC','OML','OMR']],['Avançados',['F']]
+ ];
+ const summarize=(team,positions)=>{
+  const players=team.starters.filter(x=>positions.includes(x.position));
+  return {count:players.length,average:players.length?players.reduce((sum,x)=>sum+x.score,0)/players.length:null};
+ };
+ return {
+  current:current.name,other:other.name,delta:other.average-current.average,
+  entering:other.starters.filter(x=>!oldIds.has(String(x.player.id))).map(x=>x.player.name),
+  leaving:current.starters.filter(x=>!newIds.has(String(x.player.id))).map(x=>x.player.name),
+  sectors:sectors.map(([name,roles])=>({name,current:summarize(current,roles),other:summarize(other,roles)}))
+ };
+}
 export function rating(p,position){
- if(!p||p.excluded||String(p.inj||'')!==''&&String(p.inj)!=='0'||(String(p.ban||'')!==''&&!['0','g'].includes(String(p.ban))))return 0;
+ if(!isPlayerAvailable(p))return 0;
  const fit=suitability(p,position);if(!fit)return 0;
  const routineBonus=.7*3*(1-Math.exp(-.035*Number(p.routine||0)));
  const conditioning=p.condition==null?1:0.60+0.40*(p.condition/100);
@@ -224,7 +279,7 @@ export function proposeBench(roster,starters,opts={}){
  const clubCountry=opts.clubCountry||'';
  const quota=Number.isFinite(opts.maxForeigners)?opts.maxForeigners:Infinity;
  let foreignUsed=starters.filter(s=>foreignStatus(s.player,clubCountry)===true).length;
- const available=roster.filter(p=>!startersIds.has(p.id)&&!p.excluded&&(!p.inj||String(p.inj)==='0')&&(!p.ban||['0','g'].includes(String(p.ban))));
+ const available=roster.filter(p=>!startersIds.has(p.id)&&isPlayerAvailable(p));
  const chosen=[];
  for(const roles of [['GK'],['DC','DL','DR'],['DMC','MC'],['OMC','OML','OMR','ML','MR'],['F']]){
   const choices=available.filter(p=>!chosen.some(s=>s.player.id===p.id) && (foreignStatus(p,clubCountry)!==true||foreignUsed<quota))
@@ -247,7 +302,7 @@ export function proposeBench(roster,starters,opts={}){
 }
 export function analyzeFormation(roster,name,custom=[],opts={}){
  const positions=combinedFormations(custom)[name];if(!positions)return null;
- const candidates=roster.filter(p=>!p.excluded&&!(p.inj&&String(p.inj)!=='0')&&(!p.ban||p.ban==='0'||p.ban==='g'));
+ const candidates=roster.filter(isPlayerAvailable);
  if(candidates.length<11)return null;
  const mat=positions.map(pos=>candidates.map(p=>rating(p,pos)));
  const quota=Number.isFinite(opts.maxForeigners)?opts.maxForeigners:Infinity;
