@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {simulateSales,directorReport} from '../src/director.js';import {OUT_SKILLS,GK_SKILLS} from '../src/analysis.js';
+const roster=Array.from({length:24},(_,i)=>({id:String(i),name:'P'+i,fp:i<3?'GK':'DC,DMC,MC,DL,DR,ML,MR,OMC,OML,OMR,F',age:i===4?29:22,...Object.fromEntries([...OUT_SKILLS,...GK_SKILLS].map(k=>[k,16]))}));
+test('simulação não modifica plantel e bloqueia saída excessiva',()=>{assert.equal(simulateSales(roster,['4']).valid,true);assert.equal(roster.length,24);assert.equal(simulateSales(roster,roster.slice(0,15).map(p=>p.id)).valid,false)});
+test('dados financeiros desconhecidos não são inventados',()=>{const r=directorReport(roster);assert.equal(r.players.find(x=>x.player.id==='4').profit,null);const p=directorReport(roster,[],{},{4:{buy:100,sale:200,fee:5,paid:20}}).players.find(x=>x.player.id==='4');assert.equal(p.profit,70)});
