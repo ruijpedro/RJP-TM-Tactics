@@ -35,11 +35,31 @@ function futureDay(s,now){
  const t=Date.parse(iso+'T00:00:00Z');
  return t>now&&new Date(t).toISOString().slice(0,10)===iso;
 }
+export function kickoffCountdown(text){
+ const matches=[...text.matchAll(/^kick[- ]?off in:[ \t\u00a0]*((?:\d{1,3}[dhms][ \t\u00a0]*){1,4})$/gim)];
+ if(matches.length!==1||!/[1-9]/.test(matches[0][1]))return '';
+ return matches[0][1].trim().replace(/\s+/g,' ');
+}
+function scheduledHeader(block){
+ const rows=block.split('\n').filter(Boolean);
+ const idx=rows.findIndex(x=>/^0\s*[-–—]\s*0$/.test(x));
+ if(idx<1||!kickoffCountdown(block))return false;
+ const alias=x=>/^\(.+\)$/.test(x);
+ const home=rows[idx-(alias(rows[idx-1])?2:1)];
+ const away=rows[idx+1];
+ const next=rows[idx+(alias(rows[idx+2])?3:2)];
+ if(!home||!away||!next||!kickoffCountdown(next))return false;
+ const titles=rows.filter(x=>/^Match\s*\*.+\*\s*Trophy\s*Manager\.com$/i.test(x));
+ if(titles.length!==1||fixtures(block,home).length!==1)return false;
+ const game=fixtures(titles[0],home)[0];
+ return game?.venue==='casa'&&fold(game.opponent)===fold(away);
+}
 export function previewBlock(raw,now=Date.now()){
  const rows=String(raw||'').split(/\r?\n/).map(x=>x.trim());
  let skip=false;
  const keep=[];
- for(const line of rows){
+ for(const [index,line] of rows.entries()){
+  if(/^Confrontos anteriores$/i.test(line)&&/^Estádio$/i.test(rows[index-1])&&/^Chat$/i.test(rows[index+1]))continue;
   if(history.test(line)){skip=true;continue;}
   if(restart.test(line))skip=false;
   if(!skip)keep.push(line);
@@ -49,9 +69,11 @@ export function previewBlock(raw,now=Date.now()){
  const masked=block.replace(/\b(?:20\d\d-\d\d-\d\d|\d{1,2}[./-]\d{1,2}[./-]20\d\d|\d(?:\s*-\s*\d){2,4})\b/g,x=>' '.repeat(x.length));
  const scores=[...masked.matchAll(score)];
  if(!scores.length)return block;
- if(scores.length!==1||!futureDay(block,now))return null;
+ if(scores.length!==1)return null;
  const [token,h,a]=scores[0];
  if(+h||+a)return null;
+ if(!/\b(?:20\d\d-\d\d-\d\d|\d{1,2}[./-]\d{1,2}[./-]20\d\d)\b/.test(block)&&scheduledHeader(block))return block;
+ if(!futureDay(block,now))return null;
  // Um 0-0 futuro pode ser o separador entre os nomes das equipas.
  const i=scores[0].index;
  const normalized=block.slice(0,i)+' vs '+block.slice(i+token.length);

@@ -1,5 +1,5 @@
 import {predictedTeams} from './tm-predicted.js';
-import {fixtures,loginPage,reportHeading,previewBlock} from './tm-fixture.js';
+import {fixtures,loginPage,reportHeading,previewBlock,kickoffCountdown} from './tm-fixture.js';
 /** Captura local de texto da página TM, sem contacto de rede nem execução de ações no jogo.
  * A identificação do adversário é PROVISÓRIA e exige confirmação humana. */
 const clampText=(v,n)=>String(v??'').replace(/\r/g,'').replace(/\u0000/g,'').slice(0,n);
@@ -57,5 +57,5 @@ export function parsePreviewCapture(source,club=''){
    if(!indicators.includes(line))indicators.push(line);
   }
  }
- return {title,url,loading,predicted,club:yours,opponent,date,venue,confidence,reason,indicators,excerpt:lines.slice(0,28).join('\n').slice(0,3500),capturedAt:new Date().toISOString()};
+ return {title,url,loading,countdown:kickoffCountdown(text),predicted,club:yours,opponent,date,venue,confidence,reason,indicators,excerpt:lines.slice(0,28).join('\n').slice(0,3500),capturedAt:new Date().toISOString()};
 }

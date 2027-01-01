@@ -669,6 +669,7 @@ function renderPreviewPanel(){
  <textarea id="previewPaste" rows="3" placeholder="Cola o texto visível do Preview do Trophy Manager..."></textarea>
  <button class="btn" data-action="parsePreviewText">Analisar texto colado</button>
  ${p?`<div class="preview-read"><h3>Informação capturada — por confirmar</h3>
+ ${p.countdown?`<p><b>Tempo até ao início quando captaste a página</b> · ${safe(p.countdown)}${p.date?'':' — confirma a data no calendário do TM.'}</p>`:''}
  ${p.loading?'<p role="status"><b>O jogo ainda estava a carregar.</b> Volta a abrir o pré-jogo e espera até aparecer a data da partida antes de tocar em «Ler antevisão».</p>':''}
  <p><b>Origem:</b> ${safe(p.title||'Página TM')} · <b>Identificação:</b> ${safe(p.confidence)}</p>
  ${p.indicators?.length?`<p><b>Referências encontradas:</b> ${p.indicators.map(x=>safe(x)).join(' • ')}</p>`:''}
