@@ -1,4 +1,4 @@
-name: Publicar OTA 2.1.0
+name: Publicar OTA 2.1.1
 on:
   workflow_dispatch:
 permissions:
@@ -19,16 +19,16 @@ jobs:
         with:
           node-version: '22'
       - name: Confirmar versão pretendida
-        run: node -e "if(require('./package.json').version !== '2.1.0') process.exit(1)"
+        run: node -e "if(require('./package.json').version !== '2.1.1') process.exit(1)"
       - run: npm install
       - run: npm test
       - name: Build OTA
         env:
-          VITE_APP_VERSION: '2.1.0'
+          VITE_APP_VERSION: '2.1.1'
         run: |
           npm run build
           test -f dist/index.html
-          (cd dist && zip -qr ../tm-ota-2.1.0.zip .)
+          (cd dist && zip -qr ../tm-ota-2.1.1.zip .)
       - name: Publish verified bundle and manifest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -36,13 +36,13 @@ jobs:
         run: |
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
-          tag=ota-2.1.0
-          asset=tm-ota-2.1.0.zip
+          tag=ota-2.1.1
+          asset=tm-ota-2.1.1.zip
           checksum=$(sha256sum "$asset" | cut -d' ' -f1)
-          gh release create "$tag" "$asset" --repo "$repo" --target main --title "RJP TM Tactics OTA 2.1.0" --notes "Clube com indicadores reais, comparação tática transparente e Diretor 2.0 recuperado; importadores Pré/Pós-jogo mantidos."
+          gh release create "$tag" "$asset" --repo "$repo" --target main --title "RJP TM Tactics OTA 2.1.1" --notes "Diagnóstico partilhável da importação Pré/Pós-jogo e reforço da segurança da assinatura Android; histórico e Diretor mantidos."
           url="https://github.com/$repo/releases/download/$tag/$asset"
           curl -fLsS --retry 3 "$url" -o /tmp/verified.zip
           echo "$checksum  /tmp/verified.zip" | sha256sum -c -
-          jq -n --arg url "$url" --arg checksum "$checksum" '{appId:"pt.rjp.tmtactics",version:"2.1.0",url:$url,checksum:$checksum}' > /tmp/manifest.json
+          jq -n --arg url "$url" --arg checksum "$checksum" '{appId:"pt.rjp.tmtactics",version:"2.1.1",url:$url,checksum:$checksum}' > /tmp/manifest.json
           sha=$(gh api "repos/$repo/contents/ota/manifest.json?ref=main" --jq .sha)
-          gh api --method PUT "repos/$repo/contents/ota/manifest.json" -f branch=main -f message="Publicar OTA 2.1.0" -f sha="$sha" -f content="$(base64 -w0 /tmp/manifest.json)"
+          gh api --method PUT "repos/$repo/contents/ota/manifest.json" -f branch=main -f message="Publicar OTA 2.1.1" -f sha="$sha" -f content="$(base64 -w0 /tmp/manifest.json)"
