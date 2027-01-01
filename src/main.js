@@ -482,9 +482,15 @@ function renderImportHub(){
  const stage=state.importStage;
  const item=(key,icon,label,meta)=>`<button type="button" class="import-stage ${stage===key?'active':''}" data-action="importStage" data-stage="${key}" aria-pressed="${stage===key}" aria-controls="import-stage-content"><b>${icon} ${label}</b><small>${meta}</small></button>`;
  const counts=`${db.matchHistory.length} jogos registados · ${db.matchPlans.length} planos pré-jogo`;
- return `<section class="panel import-hub-head"><div class="section-head"><div><h1>⇩ Importar TM</h1><p>Pré-jogo, pós-jogo e plantel num único separador. Mantemos a confirmação manual antes de guardar informações do jogo.</p></div></div>
-  <div class="import-stage-tabs" role="group" aria-label="Tipo de importação">
-   ${item('preview','📅','Pré-jogo','Preview')}${item('post','⚽','Pós-jogo','Relatório')}${item('plantel','♟','Plantel','Jogadores')}
+ return `<section class="panel import-hub-head"><div class="section-head"><div><h1>⇩ Importar TM</h1><p>Escolhe o que queres importar. O pré-jogo e o pós-jogo abrem o Trophy Manager para capturar a página; os dados são revistos antes de guardar.</p></div></div>
+  <div class="import-direct-actions" role="group" aria-label="Importar do Trophy Manager">
+   <button type="button" class="import-direct import-direct-preview" data-action="importTMPreview"><b>📅 ⇩ Importar Pré-jogo</b><small>Abre o Preview do próximo jogo no TM</small></button>
+   <button type="button" class="import-direct import-direct-post" data-action="importTMPost"><b>⚽ ⇩ Importar Pós-jogo</b><small>Abre o relatório de um jogo concluído no TM</small></button>
+   <button type="button" class="import-direct import-direct-roster" data-action="importStage" data-stage="plantel"><b>♟ ⇩ Importar Plantel</b><small>Ver importação dos jogadores</small></button>
+  </div>
+  <h2 class="import-stage-heading">Consultar e confirmar dados</h2>
+  <div class="import-stage-tabs" role="group" aria-label="Ver dados de Pré-jogo, Pós-jogo ou Plantel">
+   ${item('preview','📅','Pré-jogo','Preview / colar')}${item('post','⚽','Pós-jogo','Relatório / colar')}${item('plantel','♟','Plantel','Jogadores')}
   </div>
   <p class="tiny">${isNative?(state.nativeFocusedImport?'Navegador preparado para importar o tipo de jogo selecionado.':'APK anterior: após abrir a página no TM, utiliza o botão «⇩ Preview» ou «⇩ Jogo».'):'Na WebApp não é possível ler a sessão privada do TM: utiliza os campos de texto colado.'} Os dados só são guardados depois de confirmares.</p>
   ${renderImportNotice()}
@@ -500,7 +506,7 @@ function renderImportHub(){
 function renderPostgameImport(){
  return `${renderImportedMatchReport()}<section class="panel">
   <div class="section-head"><div><h2>Importar relatório do Trophy Manager</h2><p>Jogo concluído, resultado e estatísticas.</p></div></div>
-  <button class="btn primary full" type="button" data-action="importTMPost">⇩ Importar Pós-jogo do TM</button>
+  <button class="btn primary full" type="button" data-action="importTMPost">⚽ ⇩ Importar Pós-jogo do TM</button>
   <p class="tiny">Na APK: abre o jogo concluído → Relatório final → toca em «⇩ Importar Pós-jogo» no navegador atualizado ou «⇩ Jogo» / «⇩ Preview» na APK anterior. A RJP recebe o resultado e apresenta-o para confirmação. Uma partida em direto não é aceite como relatório final.</p>
   <details><summary>Alternativa: colar o texto do relatório</summary><p class="tiny">Disponível também na WebApp. Copia o texto da página oficial do TM e cola-o aqui. A origem do texto colado não pode ser verificada automaticamente.</p>
   <textarea id="matchReportPaste" rows="6" maxlength="30000" placeholder="A.D.C.R.Pereira&#10;3 - 1&#10;União Desportiva de Leiria&#10;Relatório do Jogo&#10;..."></textarea>
