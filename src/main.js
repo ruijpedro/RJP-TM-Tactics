@@ -20,6 +20,7 @@ import {createMatchPlan,sanitizeMatchPlans,evaluateMatchPlans} from './match-pla
 import {matchPageLineupCandidates} from './tm-match-capture.js';
 import {routeTMCapture} from './tm-capture-route.js';
 import {inspectTMExtraction,importedSourceSummary,pendingTMIntent} from './tm-import-status.js';
+import {createTMShareableDiagnostic} from './tm-shareable-diagnostic.js';
 import {parseMatchReportCapture,parsePastedMatchReport,sanitizeMatchReportEvidence} from './tm-match-report.js';
 import {normalizePlayerMatchRating,sanitizePlayerMatchRatings,rotationAlerts,recommendRotation,playerFormHistory,formWatchlist} from './player-form.js';
 const STORAGE='rjp_tm_tactics_v1';
@@ -471,8 +472,10 @@ function renderImportNotice(){
   <div class="row-buttons">
    ${n.kind==='failed'?`<button class="btn" type="button" data-action="retryImportTM" data-stage="${n.type}">Tentar novamente</button>`:''}
    ${n.kind==='awaiting'?`<button class="btn" type="button" data-action="cancelImportTM">Cancelar captura</button>`:''}
+   <button class="btn" type="button" data-action="copyImportDiagnostic">Copiar diagnóstico técnico</button>
    ${n.kind!=='awaiting'?`<button class="btn" type="button" data-action="dismissImportNotice">Fechar aviso</button>`:''}
   </div>
+  <p class="tiny">O diagnóstico técnico não inclui clubes, jogadores, resultados, URL da partida, credenciais ou texto do TM. Só será copiado quando carregares no botão.</p>
  </section>`;
 }
 function renderImportHub(){
@@ -825,14 +828,14 @@ async function consumeNativeImport(){
     const parsed=parseMatchReportCapture(payload,db.club);
     const audit=inspectTMExtraction('post',parsed);
     state.reportDraft=parsed;
-    state.importNotice={kind:audit.complete?'ready':'partial',type:'post',message:audit.message,source};
+    state.importNotice={kind:audit.complete?'ready':'partial',type:'post',message:audit.message,missing:audit.missing,source};
     state.tab='importar';state.importStage='post';render();
     notify('Relatório recebido. '+(audit.complete?'Revê os dados antes de guardar.':'Existem campos por confirmar.'),!audit.complete);
    }else if(route==='preview'){
     const parsed=parsePreviewCapture(payload,db.club);
     const audit=inspectTMExtraction('preview',parsed);
     db.preview=parsed;
-    state.importNotice={kind:audit.complete?'ready':'partial',type:'preview',message:audit.message,source};
+    state.importNotice={kind:audit.complete?'ready':'partial',type:'preview',message:audit.message,missing:audit.missing,source};
     state.tab='importar';state.importStage='preview';persist();render();
     notify(audit.complete?'Pré-jogo importado. Confirma os dados para guardar.':'Página do TM importada parcialmente: completa os campos em falta.',!audit.complete);
    }
@@ -877,6 +880,17 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
   else ids.add(String(player.id));
   state.saleIds=[...ids];
   render();return;
+ }
+ if(action==='copyImportDiagnostic'){
+  try{
+   const json=JSON.stringify(createTMShareableDiagnostic(state.importNotice,{version:APP_VERSION,focusedImport:state.nativeFocusedImport}),null,2);
+   if(navigator.clipboard?.writeText){
+    navigator.clipboard.writeText(json)
+     .then(()=>notify('Diagnóstico técnico copiado. Podes partilhá-lo para analisarmos a falha.'))
+     .catch(()=>window.prompt('Copia este diagnóstico sem informação privada:',json));
+   }else window.prompt('Copia este diagnóstico sem informação privada:',json);
+  }catch(e){notify('Não foi possível gerar um diagnóstico: '+e.message,true);}
+  return;
  }
  if(action==='retryImportTM'){beginTMMatchImport(el.dataset.stage);return;}
  if(action==='cancelImportTM'){
