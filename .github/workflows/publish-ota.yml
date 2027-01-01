@@ -1,11 +1,6 @@
 name: Publicar OTA 2.1.3
 on:
   workflow_dispatch:
-  # Publicação única da 2.1.3 após PR de código testado.
-  push:
-    branches: [main]
-    paths:
-      - 'package.json'
 permissions:
   contents: write
 concurrency:
