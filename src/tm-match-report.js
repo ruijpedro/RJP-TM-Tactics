@@ -1,3 +1,4 @@
+import {playerRows,labels,details} from './post-analysis.js';
 /**
  * Leitura orientativa de relatórios de jogo do Trophy Manager.
  * Não retira dados privados, não acede ao TM nem guarda automaticamente resultados.
@@ -33,9 +34,13 @@ function findScore(lines){
  return {homeGoals:null,awayGoals:null,homeTeam:'',awayTeam:''};
 }
 function extractStat(lines,name){
- const rx=name==='possession'?/^(?:posse|possession)$/i
+ const rx=name==='corners'?/^(?:cantos|corners)$/i
+ :name==='fouls'?/^(?:faltas|fouls)$/i
+ :name==='offsides'?/^(?:foras? de jogo|offsides?)$/i
+ :name==='saves'?/^(?:defesas|saves)$/i
+ :name==='possession'?/^(?:posse(?: de bola)?|possession|ball possession)$/i
  :name==='shots'?/^(?:remates|shots)$/i
- :name==='shotsOnTarget'?/^(?:remates [àa] baliza|shots on target)$/i
+ :name==='shotsOnTarget'?/^(?:remates (?:[àa]|na) baliza|shots on target)$/i
  :name==='setPieces'?/^(?:bolas paradas|set pieces)$/i
  :name==='yellowCards'?/^(?:cart[oõ]es amarelos|yellow cards)$/i
  :/^(?:cart[oõ]es vermelhos|red cards)$/i;
@@ -46,8 +51,8 @@ function extractStat(lines,name){
    const h=numeric(lines[i-1]?.trim()),a=numeric(lines[i+1]?.trim());
    if(h!=null&&a!=null&&h<=100&&a<=100)return {home:h,away:a};
   }
-  const m=line.match(/^(\d{1,3})%?\s+(.{3,35}?)\s+(\d{1,3})%?$/u);
-  if(m&&rx.test(m[2])&&Number(m[1])<=100&&Number(m[3])<=100)
+  const m=line.match(/^(\d{1,3})%?\s*([^\d%]{3,35}?)\s*(\d{1,3})%?$/u);
+  if(m&&rx.test(m[2].trim())&&Number(m[1])<=100&&Number(m[3])<=100)
    return {home:Number(m[1]),away:Number(m[3])};
  }
  return null;
@@ -70,18 +75,15 @@ export function parseMatchReportCapture(page,club=''){
  if(dateText&&validDate(dateText[1]))date=dateText[1];
  const statLines=lines.slice(start+1,ratingsStart);
  const stats={};
- for(const key of ['possession','shots','shotsOnTarget','setPieces','yellowCards','redCards']){
+ for(const key of Object.keys(labels)){
   const value=extractStat(statLines,key);if(value)stats[key]=value;
  }
  // Tratamos os acontecimentos e classificações como indícios textuais, nunca
  // como eventos oficialmente estruturados nem atribuímos equipas por adivinhação.
- const events=statLines.filter(x=>/^\d{1,3}\s*[’'′°]/u.test(x)||/^\d{1,3}'?\s+.{3,90}$/u.test(x)).slice(0,60).map(x=>clip(x,150));
+ const events=statLines.filter(x=>/🟨|🟥|⚽|yellow card|red card|cart[aã]o (amarelo|vermelho)/i.test(x)||/^\d{1,3}\s*[’'′°]/u.test(x)||/^\d{1,3}'?\s+.{3,90}$/u.test(x)).slice(0,60).map(x=>clip(x,150));
  const ratingsEnd=lines.findIndex((x,i)=>i>ratingsStart&&/condi[cç][oõ]es e espectadores|conditions and spectators/i.test(x));
  const playerLines=lines.slice(ratingsStart+1,ratingsEnd>ratingsStart?ratingsEnd:ratingsStart+110);
- const ratings=playerLines.map(x=>{
-  const m=x.match(/^(?:GR|GK|D|MD|M|MO|A|Sub|SUB)?\s*([\p{L}][\p{L} .'-]{2,65}?)\s+(\d{1,2}[.,]\d)$/u);
-  return m&&Number(m[2].replace(',','.'))<=10?{name:clip(m[1],70),rating:Number(m[2].replace(',','.'))}:null;
- }).filter(Boolean).slice(0,40);
+ const ratings=playerRows(playerLines);
  return {
   sourceUrl:clip(page.url,500),sourceKind:page.captureMethod==='manual'?'manual':clip(page.kind||'text',30),
   date,homeTeam:score.homeTeam,awayTeam:score.awayTeam,
@@ -98,14 +100,16 @@ export function sanitizeMatchReportEvidence(raw){
  if(sourceKind==='manual'?Boolean(sourceUrl):!official(sourceUrl))return null;
  const stats={};
  for(const [key,value] of Object.entries(raw.stats&&typeof raw.stats==='object'?raw.stats:{}).slice(0,10)){
-  if(!['possession','shots','shotsOnTarget','setPieces','yellowCards','redCards'].includes(key))continue;
-  const home=Number(value?.home),away=Number(value?.away);
+  if(!Object.keys(labels).includes(key))continue;
+  if(!/^\d{1,3}$/.test(String(value?.home))||!/^\d{1,3}$/.test(String(value?.away)))continue;
+  const home=Number(value.home),away=Number(value.away);
   if(Number.isInteger(home)&&Number.isInteger(away)&&home>=0&&away>=0&&home<=100&&away<=100)stats[key]={home,away};
  }
  const events=(Array.isArray(raw.events)?raw.events:[]).slice(0,60).map(x=>clip(x,150)).filter(Boolean);
  const ratings=(Array.isArray(raw.ratings)?raw.ratings:[]).slice(0,40).map(x=>{
-  const rating=Number(x?.rating);
-  return Number.isFinite(rating)&&rating>=0&&rating<=10?{name:clip(x?.name,70),rating}:null;
+  if(x?.rating==null||String(x.rating).trim()==='')return null;
+  const rating=Number(x.rating);
+  return Number.isFinite(rating)&&rating>=0&&rating<=10?{name:clip(x?.name,70),rating,...details(x)}:null;
  }).filter(x=>x?.name);
  return {sourceUrl,sourceKind,homeTeam:clip(raw.homeTeam,90),awayTeam:clip(raw.awayTeam,90),stats,events,ratings};
 }

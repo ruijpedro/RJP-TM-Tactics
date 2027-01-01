@@ -1,3 +1,4 @@
+import {labels as postLabels,advice as postAdvice,suggestions,confirmedStats} from './post-analysis.js';
 import {identify,scout,compareXI,linkedPreview,snapshot} from './preview-scout.js';
 import {valuationScenarios,renewalPlan} from './renewal.js';
 import {directorReport,simulateSales} from './director.js';
@@ -141,6 +142,7 @@ function renderAnalysis(selected,all){
  const availability=availabilitySummary(db.players);
  return `
  ${unknown?`<section class="panel quota-alert"><b>⚠ Nacionalidades por confirmar: ${unknown}</b><p>As recomendações são provisórias até completares a nacionalidade ou a classificação de cada jogador no separador Plantel. Não consideramos os desconhecidos como estrangeiros nesta simulação.</p><button class="btn" data-tab="plantel">Classificar jogadores →</button></section>`:''}
+ ${nextGame()}
  ${renderFormWatchlist()}
  <section class="hero"><div class="eyebrow">MOTOR DE DECISÃO · NÃO OFICIAL TM</div><h1>O teu melhor <span>onze</span></h1><p>Comparação de ${all.length} formações, com atribuição global dos jogadores a cada posição.</p><div class="hero-stats"><div><small>Formação recomendada</small><strong>${safe(all[0].name)}</strong></div><div><small>Índice da formação</small><strong>${num(all[0].average)} <sup>/100</sup></strong></div><div><small>Disponíveis</small><strong>${availability.available}</strong></div></div><p class='tiny'>Plantel ${availability.total} · indisponíveis: ${availability.lesionado} por lesão, ${availability.suspenso} por suspensão, ${availability.excluido} excluídos. A contagem segue a mesma regra do onze.</p></section>
  <section class="panel"><div class="section-head"><div><h2>Onze ideal</h2><p>Otimização por qualidade, adaptação, rotina, condição e limite de estrangeiros</p></div></div>
@@ -359,6 +361,45 @@ function renderActualElevenModal(){
  </form></div>`;
 }
 /** Revisão obrigatória dos resultados capturados no TM: nenhum dado é gravado automaticamente. */
+function statTable(stats,editable=false){
+ return `<h3>Estatísticas das equipas</h3><p class="tiny">Casa à esquerda, visitante à direita. ${editable?'Confirma os valores. Deixa em branco os que desconheces.':'Um traço indica que o dado está em falta.'}</p>
+ <table style="width:100%;table-layout:fixed"><thead><tr><th>Casa</th><th>Indicador</th><th>Fora</th></tr></thead><tbody>
+ ${Object.entries(postLabels).map(([k,label])=>{
+ const cell=side=>editable?`<input aria-label="${label} · ${side==='home'?'casa':'fora'}" type="number" inputmode="numeric" min="0" max="100" name="stat_${k}_${side}" style="width:100%;min-width:0" value="${safe(stats[k]?.[side]??'')}">`:safe(stats[k]?.[side]??'—');
+ return `<tr style="text-align:center"><td>${cell('home')}</td><th style="overflow-wrap:anywhere">${label}</th><td>${cell('away')}</td></tr>`;
+ }).join('')}</tbody></table>`;
+}
+function playerLine(r){
+ return safe([r.name,r.rating+'/10',r.minutes!=null?r.minutes+' min':'',r.yellow?'🟨 '+r.yellow:'',r.red?'🟥 '+r.red:'',r.goals?'⚽ '+r.goals:'',r.assists?'Assist. '+r.assists:''].filter(Boolean).join(' · '));
+}
+function reportPlayers(r){
+ const pool=db.demo?[]:db.players;
+ const ids=suggestions(r.ratings,pool);
+ return `<h3>Notas e cartões · ${r.ratings.length} notas</h3>
+ <p class="tiny">As notas podem pertencer às duas equipas. Só as associações que marcares entram no histórico individual. A ausência de símbolos não confirma que um jogador ficou sem cartões.</p>
+ ${r.ratings.map((row,i)=>{
+ const p=pool.find(x=>ids[i]&&String(x.id)===ids[i]);
+ return `<div class="match-stat"><div><b>${playerLine(row)}</b>${p?`<label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="checkbox" name="link_${i}" value="${safe(p.id)}">Guardar para ${safe(p.name)}</label>`:'<small>Sem associação segura ao plantel</small>'}</div></div>`;
+ }).join('')||'<p>Sem notas legíveis. Podes registá-las em Resultados depois de guardar o jogo.</p>'}
+ ${discipline(r)}`;
+}
+function discipline(r){
+ const cards=(r.events||[]).filter(s=>/🟨|🟥|cart[aã]o (amarelo|vermelho)|yellow card|red card/i.test(s));
+ return cards.length?`<h3>Registo disciplinar</h3>${cards.map(c=>`<p>${safe(c)}</p>`).join('')}`:'';
+}
+function nextGame(full=false){
+ const [m,previous]=db.matchHistory;
+ if(!m)return '';
+ const r=m.reportEvidence;
+ return `<section class="panel"><h2>Conselhos para o próximo jogo</h2>
+ <p>${safe(m.date)} · ${safe(m.opponent)} · ${safe(m.venue)} · ${m.gf}–${m.ga}</p>
+ <ul>${postAdvice(m,previous).map(t=>`<li>${safe(t)}</li>`).join('')}</ul>
+ <p class="tiny">Sugestões com base nos jogos registados. Confirma o contexto da partida e a disponibilidade dos jogadores no TM.</p>
+ ${full&&r?`${statTable(r.stats)}${discipline(r)}<h3>Notas lidas · ambas as equipas</h3>${r.ratings.map(x=>`<p>${playerLine(x)}</p>`).join('')||'<p>Sem notas legíveis.</p>'}`:''}
+ ${full?'':'<button class="btn" data-tab="resultados">Consultar relatório e notas</button>'}</section>`;
+}
+
+
 function renderImportedMatchReport(){
  const r=state.reportDraft;
  if(!r)return '';
@@ -379,10 +420,11 @@ function renderImportedMatchReport(){
  <label>Plano pré-jogo (facultativo)<select name="planId"><option value="">Não associar</option>${available.map(p=>`<option value="${safe(p.id)}" ${p.matchDate===r.date?'':'disabled'}>${safe(p.matchDate)} · ${safe(p.opponent)} · ${safe(p.formation)}</option>`).join('')}</select></label>
  </div><label>Observações<textarea name="notes" rows="2" maxlength="300" placeholder="Ex.: expulsão, lesões, formação e circunstâncias"></textarea></label>
  <p class="warning">Confirma os números e a identidade do clube. Os titulares continuam a exigir validação própria. Se o jogo foi em campo neutro, utiliza o registo manual.</p>
+ ${statTable(r.stats,true)}${reportPlayers(r)}
  <button type="submit" class="btn primary">Confirmar e guardar resultado</button></form>
  <details><summary>Estatísticas e indícios reconhecidos</summary>
  <p class="tiny">${r.sourceKind==='manual'?'Origem: texto colado (não verificada)':'Fonte oficial capturada: '+safe(r.sourceUrl)}. Os eventos e as classificações são elementos textuais não verificados individualmente.</p>
- ${Object.entries(r.stats).map(([k,v])=>`<p class="tiny">${safe(statLabels[k]||k)}: casa ${v.home} · fora ${v.away}</p>`).join('')||'<p class="tiny">Sem estatísticas inequívocas.</p>'}
+ ${Object.entries(r.stats).map(([k,v])=>`<p class="tiny">${safe(postLabels[k]||k)}: casa ${v.home} · fora ${v.away}</p>`).join('')||'<p class="tiny">Sem estatísticas inequívocas.</p>'}
  ${r.events.map(e=>`<p class="tiny">• ${safe(e)}</p>`).join('')}
  ${r.ratings.map(e=>`<p class="tiny">${safe(e.name)} — ${e.rating}/10 (equipa por confirmar)</p>`).join('')}
  </details>
@@ -393,9 +435,9 @@ function renderSavedReportEvidence(evidence){
  const labels={possession:'Posse (%)',shots:'Remates',shotsOnTarget:'Remates à baliza',setPieces:'Bolas paradas',yellowCards:'Amarelos',redCards:'Vermelhos'};
  return `<details class="match-report-evidence"><summary>Relatório do TM guardado</summary>
    <p class="tiny">${evidence.sourceKind==='manual'?'Origem: texto colado (não verificada)':'Fonte oficial capturada: '+safe(evidence.sourceUrl)}. Indícios disponíveis no momento da captura.</p>
-   ${Object.entries(evidence.stats||{}).map(([k,v])=>`<p class="tiny">${safe(labels[k]||k)}: casa ${v.home} · fora ${v.away}</p>`).join('')}
+   ${Object.entries(evidence.stats||{}).map(([k,v])=>`<p class="tiny">${safe(postLabels[k]||k)}: casa ${v.home} · fora ${v.away}</p>`).join('')}
    ${(evidence.events||[]).slice(0,30).map(v=>`<p class="tiny">• ${safe(v)}</p>`).join('')}
-   ${(evidence.ratings||[]).slice(0,25).map(v=>`<p class="tiny">${safe(v.name)}: ${v.rating}/10 (equipa por confirmar)</p>`).join('')}
+   ${(evidence.ratings||[]).slice(0,40).map(v=>`<p class="tiny">${playerLine(v)} (equipa por confirmar)</p>`).join('')}
    <p class="tiny">As classificações e os eventos foram lidos como texto, sem validação estrutural das equipas.</p>
  </details>`;
 }
@@ -416,7 +458,8 @@ function renderOwnMatches(formations){
  const history=db.matchHistory.map(m=>`<div class="match-stat"><div><b>${safe(m.date)} · ${safe(m.opponent)}</b><small>${safe(m.formation)} · ${safe(m.venue)} · ${m.gf>m.ga?'Vitória':m.gf===m.ga?'Empate':'Derrota'}</small><label class="match-level-label">Força do adversário<select data-match-level="${safe(m.id)}" aria-label="Força do adversário ${safe(m.opponent)}"><option value="desconhecido" ${m.opponentLevel==='desconhecido'?'selected':''}>Por classificar</option><option value="superior" ${m.opponentLevel==='superior'?'selected':''}>Mais forte</option><option value="equivalente" ${m.opponentLevel==='equivalente'?'selected':''}>Força semelhante</option><option value="inferior" ${m.opponentLevel==='inferior'?'selected':''}>Mais fraco</option></select></label>${m.notes?`<small>${safe(m.notes)}</small>`:''}${renderSavedReportEvidence(m.reportEvidence)}${m.planId&&db.matchPlans.some(p=>p.id===m.planId)?`<button type="button" class="btn tinybtn" data-action="editActualEleven" data-id="${safe(m.id)}">${m.actualStarters?'Rever 11 titulares':'Registar 11 titulares'}</button>`:''}</div><div class="match-result"><b>${m.gf}–${m.ga}</b><button type="button" class="btn danger tinybtn" data-action="deleteOwnMatch" data-id="${safe(m.id)}">Apagar</button></div></div>`).join('');
  return `<section class="panel"><div class="section-head"><div><h1>Resultados reais</h1><p>Histórico da tua equipa e desempenho observado por formação.</p></div><button class="btn" data-tab="analise">← Análise</button></div>
   <div class="match-kpis"><div><small>Jogos na seleção</small><b>${summary.total.games} / ${summary.allTotal.games}</b></div><div><small>V / E / D</small><b>${summary.total.wins} / ${summary.total.draws} / ${summary.total.losses}</b></div><div><small>Pontos/jogo</small><b>${value(summary.total.ppg)}</b></div><div><small>Golos +/−</small><b>${summary.total.gf} / ${summary.total.ga}</b></div></div>
-  <p class="tiny">${summary.classification.known} adversários classificados · ${summary.classification.unknown} por classificar. Os resultados são introduzidos manualmente, não recolhidos do Trophy Manager.</p></section>
+  <p class="tiny">${summary.classification.known} adversários classificados · ${summary.classification.unknown} por classificar. Os resultados são introduzidos ou importados e confirmados por ti.</p></section>
+  ${nextGame(true)}
   ${renderPlayerFormEvolution()}
   <section class="panel"><div class="section-head"><div><h2>Importar relatório pós-jogo</h2><p>Os relatórios e a captura do TM estão no separador Importar TM.</p></div><button class="btn primary" data-action="openImportPost">⇩ Importar Pós-jogo</button></div></section>
   <section class="panel"><h2>Registar jogo terminado</h2><form id="ownMatchForm">
@@ -905,6 +948,7 @@ async function consumeNativeImport(){
     const audit=inspectTMExtraction('post',parsed);
     state.reportDraft=parsed;
     state.importNotice={kind:audit.complete?'ready':'partial',type:'post',message:audit.message,missing:audit.missing,source};
+    state.importNotice.captureText=String(payload.text||'').slice(0,30000);
     state.tab='importar';state.importStage='post';render();
     notify('Relatório recebido. '+(audit.complete?'Revê os dados antes de guardar.':'Existem campos por confirmar.'),!audit.complete);
    }else if(route==='preview'){
@@ -1056,7 +1100,7 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
   }catch(error){notify(error.message,true);}
   return;
  }
- if(action==='discardMatchReport'){state.reportDraft=null;render();notify('Captura descartada. Nenhum resultado foi guardado.');return;}
+ if(action==='discardMatchReport'){state.reportDraft=null;state.importNotice=null;render();notify('Captura descartada. Nenhum resultado foi guardado.');return;}
  if(action==='importTMPreview'||action==='openTMCalendar'||action==='openTMUpcoming'){
   beginTMMatchImport('preview');return;
  }
@@ -1304,14 +1348,35 @@ function onSubmit(e){
     if(!plan||plan.matchDate!==data.date)throw Error('O plano escolhido não corresponde à data do jogo.');
     if(db.matchHistory.some(m=>m.id!==existing?.id&&m.planId===selectedPlan))throw Error('Este plano já foi utilizado noutro resultado.');
    }
+   const stats=confirmedStats(data);
+   const playerRatings=[...(existing?.playerRatings||[])];
+   const pool=db.demo?[]:db.players;
+   const ids=suggestions(draft.ratings,pool);
+   for(const [i,row] of draft.ratings.entries()){
+    if(!data['link_'+i])continue;
+    const player=pool.find(p=>String(p.id)===ids[i]&&ids[i]===data['link_'+i]);
+    if(!player)throw Error('Confirma novamente o jogador no plantel.');
+    const pos=playerRatings.findIndex(x=>x.playerId===String(player.id));
+    if(pos>=0&&playerRatings[pos].rating!==row.rating&&!confirm('Substituir a nota de '+player.name+'?'))continue;
+    const item=normalizePlayerMatchRating({playerId:player.id,playerName:player.name,rating:row.rating,origin:draft.sourceKind==='manual'?'texto-confirmado':'tm-confirmado'});
+    if(pos>=0)playerRatings[pos]=item;
+    else playerRatings.push(item);
+   }
+   if(playerRatings.length>30)throw Error('Máximo de 30 notas por jogo.');
+   const evidence=sanitizeMatchReportEvidence({...draft,stats});
+   if(existing?.reportEvidence&&evidence){
+    const old=existing.reportEvidence;
+    evidence.stats={...old.stats,...stats};
+    for(const k of ['events','ratings'])if(!evidence[k].length)evidence[k]=old[k];
+   }
    const raw={...(existing||{}),id:existing?.id||'own-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),
     date:data.date,opponent:data.opponent,formation:data.formation,venue:data.venue,
     opponentLevel:existing?.opponentLevel||'desconhecido',gf:data.venue==='casa'?scoreHome:scoreAway,
     ga:data.venue==='casa'?scoreAway:scoreHome,planId:selectedPlan,
-    notes:data.notes||existing?.notes||'',reportEvidence:sanitizeMatchReportEvidence(draft)};
+    notes:data.notes||existing?.notes||'',playerRatings,reportEvidence:evidence};
    const match=normalizeOwnMatch(raw);
    db.matchHistory=sanitizeOwnMatches([match,...db.matchHistory.filter(m=>m.id!==match.id)]);
-   state.reportDraft=null;state.tab='resultados';state.importStage='post';persist();render();notify(existing?'Relatório anexado ao jogo existente.':'Resultado confirmado. Podes agora guardar as notas individuais.');
+   state.reportDraft=null;state.importNotice=null;state.tab='resultados';state.importStage='post';persist();render();notify(existing?'Relatório anexado ao jogo existente.':'Resultado e notas selecionadas guardados.');
   }catch(error){notify(error.message,true);}
   return;
  }
