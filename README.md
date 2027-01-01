@@ -1,3 +1,12 @@
+## V2.1.3 — Pós-jogo na APK com navegador antigo (01/01/2027)
+
+- A aplicação mantém o botão **«⚽ Importar Pós-jogo»** no topo de Importar TM. Nas APK anteriores, antes de abrir o Trophy Manager, explica que o botão nativo **«⇩ Ler antevisão»** da versão apresentada pelo utilizador pode recolher o texto do relatório. O pedido de importação guardado no JavaScript encaminha essa captura para o parser de Pós-jogo, **se** a página contiver as secções necessárias.
+- O botão nativo «⇩ IMPORTAR PÓS-JOGO» continua a necessitar de uma APK com o módulo Android atualizado; a OTA não modifica código Java/Android e não o promete criar.
+- A alternativa por **texto copiado** deixa de estar escondida num painel expansível: fica sempre visível em Pós-jogo, com «Colar texto copiado e analisar» (se permitido pela WebView) e área de texto para colagem manual se o Android bloquear a leitura da área de transferência.
+- O relatório colado é analisado com o mesmo parser de jogos finais e é sempre marcado como **origem não verificada**. Exige revisão de equipas, data, resultado, formação e estatísticas antes de guardar. O diagnóstico assinala campos que ficaram por identificar.
+- Mensagens de erro orientam explicitamente a alternativa e não indicam que o importador tenha funcionado sem dados reais.
+- Preserva `pt.rjp.tmtactics`, `rjp_tm_tactics_v1`, plantel, Diretor 2.0, histórico, notas e toda a funcionalidade OTA. Não instala nem substitui APKs, porque o segredo de assinatura Android permanece inválido.
+
 ## V2.1.2 — Botão Pós-jogo sempre visível (01/01/2027)
 
 - **Importar TM** apresenta imediatamente três botões de grande dimensão: «Importar Pré-jogo», «Importar Pós-jogo» e «Importar Plantel». Em telemóveis os botões aparecem em linhas separadas, evitando que fiquem escondidos ou cortados.
