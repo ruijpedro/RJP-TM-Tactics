@@ -476,6 +476,7 @@ function renderImportNotice(){
   <div class="row-buttons">
    ${n.kind==='failed'?`<button class="btn" type="button" data-action="retryImportTM" data-stage="${n.type}">Tentar novamente</button>`:''}
    ${n.kind==='awaiting'?`<button class="btn" type="button" data-action="cancelImportTM">Cancelar captura</button>`:''}
+   ${n.captureText||n.reviewText?'<button class="btn" type="button" data-action="copyPreviewText">Copiar texto capturado</button>':''}
    <button class="btn" type="button" data-action="copyImportDiagnostic">Copiar diagnóstico técnico</button>
    ${n.kind!=='awaiting'?`<button class="btn" type="button" data-action="dismissImportNotice">Fechar aviso</button>`:''}
   </div>
@@ -671,6 +672,14 @@ function renderPreviewPanel(){
  ${p.loading?'<p role="status"><b>O jogo ainda estava a carregar.</b> Volta a abrir o pré-jogo e espera até aparecer a data da partida antes de tocar em «Ler antevisão».</p>':''}
  <p><b>Origem:</b> ${safe(p.title||'Página TM')} · <b>Identificação:</b> ${safe(p.confidence)}</p>
  ${p.indicators?.length?`<p><b>Referências encontradas:</b> ${p.indicators.map(x=>safe(x)).join(' • ')}</p>`:''}
+ ${p.predicted?`<section><h3>Onzes previstos</h3>
+ <p class="tiny">Listas pela ordem da página. Confirma a que equipa pertence cada uma.</p>
+ ${p.predicted.tactics.map(t=>`<p>${safe(t)}</p>`).join('')}
+ ${p.predicted.doubts.length?`<p>Em dúvida (a confirmar) · ${safe(p.predicted.doubts.join(' / '))}</p>`:''}
+ ${p.predicted.sides.map((side,i)=>`<details><summary>Lista ${i+1} · ${side.starters.length}/11 titulares · ${side.subs.length} suplentes</summary>
+ <ul>${side.starters.map(v=>`<li>${safe(v)}</li>`).join('')}</ul>
+ ${side.subs.length?`<p>Suplentes · ${safe(side.subs.join(' · '))}</p>`:''}</details>`).join('')}
+ </section>`:''}
  <form id="previewConfirmForm"><div class="form-grid"><label>Adversário<input name="name" maxlength="110" required value="${safe(p.opponent)}" placeholder="Confirma o nome no TM" /></label>
  <label>Data do jogo<input name="date" type="date" value="${safe(p.date)}" /></label>
  <label>Local<select name="venue">${optionsHtml(['desconhecido','casa','fora'],p.venue||'desconhecido')}</select></label></div>
@@ -855,7 +864,7 @@ async function consumeNativeImport(){
     const parsed=parsePreviewCapture(payload,db.club);
     const audit=inspectTMExtraction('preview',parsed);
     db.preview=parsed;
-    state.importNotice={kind:audit.complete?'ready':'partial',type:'preview',message:audit.message,missing:audit.missing,source};
+    state.importNotice={kind:audit.complete?'ready':'partial',type:'preview',message:audit.message,missing:audit.missing,source,captureText:[payload.title,payload.text].filter(Boolean).join('\n')};
     state.tab='importar';state.importStage='preview';persist();render();
     notify(audit.complete?'Pré-jogo importado. Confirma os dados para guardar.':'Página do TM importada parcialmente: completa os campos em falta.',!audit.complete);
    }
@@ -865,7 +874,7 @@ async function consumeNativeImport(){
     notify('Falha na leitura do TM: '+e.message,true);
    }else{
     const reviewText=type==='preview'&&['varios-jogos','antevisao-nao-identificada','marcador-detetado'].includes(e.code)?String(payload?.text||'').slice(0,25000):'';
-    state.importNotice={kind:'failed',type,reason:e.code,reviewText,message:(String(e.message||'Erro na captura.').slice(0,260)+(type==='post'&&!state.nativeFocusedImport?' Na APK antiga, podes copiar o relatório e usar «Colar texto copiado e analisar» em Pós-jogo.':'')),source:importedSourceSummary(payload)};
+    state.importNotice={kind:'failed',type,reason:e.code,reviewText,captureText:reviewText?[payload.title,payload.text].filter(Boolean).join('\n'):'',message:(String(e.message||'Erro na captura.').slice(0,260)+(type==='post'&&!state.nativeFocusedImport?' Na APK antiga, podes copiar o relatório e usar «Colar texto copiado e analisar» em Pós-jogo.':'')),source:importedSourceSummary(payload)};
     state.tab='importar';state.importStage=type;render();
     notify('Importação TM não concluída. Consulta o diagnóstico no separador Importar TM.',true);
    }
@@ -906,6 +915,14 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
   else ids.add(String(player.id));
   state.saleIds=[...ids];
   render();return;
+ }
+ if(action==='copyPreviewText'){
+  const n=state.importNotice;
+  const text=n?.captureText||n?.reviewText;
+  if(!text||!confirm('O texto pode incluir dados da conta. Revê-o antes de partilhar. Copiar para a área de transferência?'))return;
+  try{navigator.clipboard.writeText(text).then(()=>notify('Texto copiado.')).catch(()=>window.prompt('Copia o texto da captura:',text));}
+  catch{window.prompt('Copia o texto da captura:',text);}
+  return;
  }
  if(action==='copyImportDiagnostic'){
   try{
@@ -1123,7 +1140,7 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
    const parsed=parsePreviewCapture(payload,db.club);
    const audit=inspectTMExtraction('preview',parsed);
    db.preview=parsed;
-   state.importNotice={type:'preview',kind:audit.complete?'ready':'partial',manual:true,message:'Texto manual, origem não verificada. '+audit.message,missing:audit.missing,source:importedSourceSummary(payload)};
+   state.importNotice={type:'preview',kind:audit.complete?'ready':'partial',manual:true,captureText:text,message:'Texto manual, origem não verificada. '+audit.message,missing:audit.missing,source:importedSourceSummary(payload)};
    state.tab='importar';state.importStage='preview';persist();render();notify('Texto analisado. Confirma o próximo adversário.');
   }catch(err){notify(err.message,true);}return;
  }
@@ -1327,7 +1344,7 @@ function onSubmit(e){
   db.opponent.name=name;db.opponent.date=String(v.date||'').slice(0,10);
   db.opponent.venue=v.venue==='fora'?'fora':'casa';
   const note=String(v.notes||'').trim();if(note)db.opponent.notes=note.slice(0,350);
-  db.opponent.previewEvidence={title:db.preview?.title||'',indicators:(db.preview?.indicators||[]).slice(0,6),capturedAt:db.preview?.capturedAt||'',source:db.preview?.url||''};
+  db.opponent.previewEvidence={predicted:db.preview?.opponent===name?db.preview?.predicted:null,title:db.preview?.title||'',indicators:(db.preview?.indicators||[]).slice(0,6),capturedAt:db.preview?.capturedAt||'',source:db.preview?.url||''};
   db.preview=null;state.importNotice=null;persist();render();notify('Próximo adversário confirmado. Plano pré-jogo atualizado.');return;
  }
  if(e.target.id==='opponentGameForm'){

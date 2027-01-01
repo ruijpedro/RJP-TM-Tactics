@@ -1,3 +1,4 @@
+import {predictedTeams} from './tm-predicted.js';
 import {fixtures,loginPage,reportHeading,previewBlock} from './tm-fixture.js';
 /** Captura local de texto da página TM, sem contacto de rede nem execução de ações no jogo.
  * A identificação do adversário é PROVISÓRIA e exige confirmação humana. */
@@ -32,6 +33,14 @@ export function parsePreviewCapture(source,club=''){
   const m=text.match(/(?:próximo\s+(?:adversário|oponente)|next\s+opponent|pr[oó]ximo\s+rival|prochain\s+adversaire|prossimo\s+avversario|nächster\s+gegner)\s*[:\-–]?\s*([^\n]{3,90})/i);
   if(m&&games.length<=1){opponent=tidy(m[1]);confidence='a confirmar';reason='Texto identificado perto de «próximo adversário».';}
  }
+ const predicted=predictedTeams(text,yours);
+ if(predicted?.opponent&&games.length<=1){
+  if(opponent&&opponent.toLowerCase()!==predicted.opponent.toLowerCase()){
+   opponent=venue='';confidence='equipas divergentes';reason='Confirma as equipas no TM.';
+  }else if(!opponent){
+   opponent=predicted.opponent;confidence='a confirmar';reason='Equipas junto aos onzes previstos.';
+  }
+ }
  let date='';
  const calendarLines=lines.filter(s=>/(?:próximo\s+jogo|next\s+match|preview|antevisão|match\s+preview)/i.test(s)).slice(0,7);
  const candidates=[...calendarLines,...lines.slice(0,18)].join(' ');
@@ -48,5 +57,5 @@ export function parsePreviewCapture(source,club=''){
    if(!indicators.includes(line))indicators.push(line);
   }
  }
- return {title,url,loading,club:yours,opponent,date,venue,confidence,reason,indicators,excerpt:lines.slice(0,28).join('\n').slice(0,3500),capturedAt:new Date().toISOString()};
+ return {title,url,loading,predicted,club:yours,opponent,date,venue,confidence,reason,indicators,excerpt:lines.slice(0,28).join('\n').slice(0,3500),capturedAt:new Date().toISOString()};
 }

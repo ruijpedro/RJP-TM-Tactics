@@ -23,8 +23,8 @@ export const reportHeading=s=>/relat[oó]rio do jogo|match report|game report|in
 export const loginPage=s=>/^(?:login|sign in|iniciar sess[aã]o|entrar|password|palavra-passe|contrase[nñ]a)\s*[:/]?/im.test(s);
 
 // Só o bloco do jogo em análise pode fornecer a data e as equipas.
-const history=/^(?:[úu]ltimos(?:\s+\d+)?\s+(?:jogos|resultados|confrontos)|hist[oó]rico(?: de confrontos)?|confrontos diretos|resultados anteriores|last(?:\s+\d+)?\s+(?:matches|games|results)|recent results|head[ -]to[ -]head|h2h|previous meetings|forma recente)\b/i;
-const restart=/^(?:pr[oó]ximo jogo|antevis[aã]o|next match|match preview|preview|pr[eé]-jogo)\b/i;
+const history=/^(?:[úu]ltimos(?:\s+\d+)?\s+(?:jogos|resultados|confrontos)|hist[oó]rico(?: de confrontos)?|confrontos anteriores$|confrontos diretos|resultados anteriores|last(?:\s+\d+)?\s+(?:matches|games|results)|recent results|head[ -]to[ -]head|h2h|previous meetings|forma recente)\b/i;
+const restart=/^(?:onzes? iniciais previstos|pr[oó]ximo jogo|antevis[aã]o|next match|match preview|preview|pr[eé]-jogo)\b/i;
 const active=/^(?:live|ao vivo|em direto|em curso|intervalo|half time|full[ -]time|finalizado|terminado|jogo terminado|fim do jogo|ft|ht)\b|^\d{1,3}\s*['’′](?:\s|$)/im;
 const score=/\b(\d{1,2})\s*[-–—]\s*(\d{1,2})\b/g;
 function futureDay(s,now){

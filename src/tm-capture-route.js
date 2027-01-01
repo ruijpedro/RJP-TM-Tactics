@@ -11,7 +11,7 @@ export const isFinalTMReport=text=>
 import {fixtures,reportHeading,loginPage,previewBlock} from './tm-fixture.js';
 const reject=(code,message)=>{throw Object.assign(new Error(message),{code});};
 export const previewEvidence=text=>
- /\b(?:preview|antevis[aã]o|pr[eé][ -]jogo|pr[oó]ximo\s+(?:jogo|advers[aá]rio|partido|rival)|next\s+(?:match|opponent)|calend[aá]rio|schedule|fixtures?|previa|avant-match|prochain\s+(?:match|adversaire)|vorschau|nächste[r]?\s+(?:spiel|gegner)|anteprima|prossimo\s+(?:avversario|incontro))\b/i.test(String(text||''));
+ /\b(?:onzes? iniciais previstos|preview|antevis[aã]o|pr[eé][ -]jogo|pr[oó]ximo\s+(?:jogo|advers[aá]rio|partido|rival)|next\s+(?:match|opponent)|calend[aá]rio|schedule|fixtures?|previa|avant-match|prochain\s+(?:match|adversaire)|vorschau|nächste[r]?\s+(?:spiel|gegner)|anteprima|prossimo\s+(?:avversario|incontro))\b/i.test(String(text||''));
 export function routeTMCapture(payload,{type='',matchId='',club=''}={}){
  if(!payload||typeof payload!=='object'||!official(payload.url))
   reject('origem-invalida','A captura tem de vir de uma página oficial do Trophy Manager.');
