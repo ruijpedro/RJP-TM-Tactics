@@ -139,3 +139,23 @@
 .tm-import-notice p{margin:7px 0;line-height:1.55;font-size:12px;overflow-wrap:anywhere}
 .tm-import-notice .row-buttons{margin-top:9px}
 .tm-import-failed{border-left-color:#d6a64b}
+
+/* RJP TM Tactics 2.1 — identidade e análises do clube, sem valores inventados. */
+.club-card{border-left:3px solid var(--accent)}
+.club-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:12px 0}
+.club-metric{display:flex;flex-direction:column;justify-content:center;min-height:110px;border:1px solid var(--border);border-radius:11px;background:rgba(255,255,255,.025);padding:11px;gap:4px;min-width:0}
+.club-metric strong{font-size:clamp(17px,2.4vw,25px);overflow-wrap:anywhere;line-height:1.2}
+.club-metric small{color:var(--muted);font-size:11px;line-height:1.4}
+.club-match-list,.club-formation-list,.club-top-list,.club-year-list{display:flex;flex-direction:column;gap:7px;margin:12px 0}
+.club-match,.club-top-player,.club-year{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:9px;min-width:0}
+.club-match>div{flex:1;min-width:0}.club-match b,.club-top-player>span{display:block;overflow-wrap:anywhere}.club-match small,.club-top-player small,.club-formation-row small{display:block;color:var(--muted);font-size:11px;line-height:1.5}
+.club-result{min-width:28px;display:inline-flex;justify-content:center;align-items:center;border-radius:6px;padding:5px;font-weight:700;background:rgba(255,255,255,.10)}
+.club-result-V{color:#7ed7a7}.club-result-E{color:#e2c26c}.club-result-D{color:#ea9898}
+.club-formation-row{display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:9px;text-align:left;background:transparent;color:inherit;cursor:pointer}
+.club-formation-row>div:nth-child(2){flex:1;min-width:0}.club-formation-row>div:last-child{text-align:right;min-width:90px}
+.club-rank{min-width:25px;font-size:12px;color:var(--muted)}
+.club-formula{margin:12px 0;border-top:1px solid var(--border);padding-top:10px}
+.club-formula summary{cursor:pointer;font-weight:600}.club-formula p{line-height:1.5;font-size:12px}
+.club-top-player{justify-content:space-between}.club-year{flex-wrap:wrap;justify-content:space-between;font-size:12px}
+@media(max-width:820px){.club-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:440px){.club-metric{min-height:96px}.club-match{gap:7px}.club-formation-row{gap:7px}.club-formation-row>div:last-child{min-width:72px}}
