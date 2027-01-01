@@ -1,3 +1,13 @@
+## V2.1.0 — Clube, comparação tática e reconciliação do Diretor 2.0 (01/01/2027)
+
+- Esta versão parte do código de Pré-jogo/Pós-jogo 1.10.14, preserva a importação real e incorpora os módulos do Diretor desportivo já divulgados na OTA 2.0.0. Corrige a divergência histórica entre o ramo principal e a publicação 2.0.0.
+- Novo separador **Clube**, exclusivamente com indicadores **locais** do plantel e dos jogos confirmados: jogadores disponíveis, índice RJP do melhor onze, últimos cinco jogos registados, golos, evolução por ano civil, três jogadores mais bem pontuados e comparação das formações.
+- Os indicadores de forma não incluem jogos ausentes do histórico. O índice do XI é uma média ajustada de notas heurísticas RJP (0–100), **não** o motor oficial, o Club Power, REC, R5 ou uma probabilidade de vencer.
+- A comparação de formações apresenta adequação média, número de jogadores utilizados fora da posição natural e perda técnica por adaptação posicional. Expõe a metodologia e permite abrir a tática para ver o onze detalhado. Não modifica táticas no TM.
+- **Diretor desportivo recuperado da versão 2.0.0:** sucessão interna, análise de vendas, simulação conjunta, dados financeiros facultativos e cenários de valorização a três épocas (taxas inseridas pelo utilizador, não previsões). Dados desconhecidos continuam desconhecidos.
+- Preserva `pt.rjp.tmtactics`, `rjp_tm_tactics_v1`, plantel, relatórios, avaliações, onze real, táticas, histórico de mercado e dados do Diretor existentes nos backups.
+- O Club Card e Tactics Pro do FC Random são apenas referências de organização visual. Nenhum código, marca ou algoritmo proprietário foi copiado. Palmarés, estádio e classificação oficial ficam por preencher enquanto não houver fontes validadas.
+
 ## V1.10.14 — Diagnóstico de importação real e proteção contra dados incompletos (12/12/2026)
 
 - Os botões de Pré-jogo e Pós-jogo continuam a abrir o navegador TM e a importar a página após o toque voluntário de captura.
