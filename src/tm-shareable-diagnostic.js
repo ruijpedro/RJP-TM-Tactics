@@ -12,8 +12,10 @@ export function createTMShareableDiagnostic(notice,{version='',focusedImport=fal
  if(!notice||!TYPES.has(notice.type)||!STATES.has(notice.kind))
   throw Error('Não existe uma tentativa de importação válida para diagnosticar.');
  const type=notice.type;
- const detected=FIELDS[type].filter(f=>!Array.isArray(notice.missing)||!notice.missing.includes(f));
- const missing=FIELDS[type].filter(f=>Array.isArray(notice.missing)&&notice.missing.includes(f));
+ const audited=Array.isArray(notice.missing)&&
+  notice.missing.every(f=>FIELDS[type].includes(f));
+ const detected=audited?FIELDS[type].filter(f=>!notice.missing.includes(f)):[];
+ const missing=audited?FIELDS[type].filter(f=>notice.missing.includes(f)):[];
  const size=Number(notice.source?.textLength);
  const textSize=!Number.isFinite(size)||size<=0?'indisponivel':
   size<400?'menos-400':size<2000?'400-1999':size<10000?'2000-9999':'10000-ou-mais';
