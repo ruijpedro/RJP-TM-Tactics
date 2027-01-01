@@ -84,14 +84,16 @@ jobs:
               echo 'Usa a chave de assinatura configurada no repositório.' >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
-            echo '::warning::Segredo de assinatura inválido. A compilar APK de testes com uma nova assinatura.'
+            rm -f "$KEY"
+            echo '::error::Segredo RJP_ANDROID_DEBUG_KEYSTORE_BASE64 inválido. Nenhuma APK será produzida com outra assinatura inadvertidamente.'
+            exit 1
           else
-            echo '::warning::Sem assinatura persistente. A compilar APK de testes com uma nova assinatura.'
+            echo '::warning::Sem assinatura persistente. Será gerada apenas uma APK de teste, não uma atualização instalável.'
           fi
           rm -f "$KEY"
           echo 'RJP_SIGN_MODE=chave-temporaria' >> "$GITHUB_ENV"
           echo '### APK de teste: assinatura temporária' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Pode exigir desinstalar a APK anterior. Faz uma exportação dos dados antes de reinstalar.' >> "$GITHUB_STEP_SUMMARY"
+          echo '**Não instalar sobre a aplicação atual nem desinstalar para a substituir:** exportar/verificar o backup e recuperar primeiro a chave de assinatura original.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Compilar APK debug (com recuperação de falhas Maven)
         working-directory: android
