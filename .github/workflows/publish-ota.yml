@@ -1,6 +1,11 @@
 name: Publicar OTA 2.1.2
 on:
   workflow_dispatch:
+  # Gatilho temporário apenas para publicar a V2.1.2 após integração validada.
+  push:
+    branches: [main]
+    paths:
+      - 'package.json'
 permissions:
   contents: write
 concurrency:
