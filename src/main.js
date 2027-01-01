@@ -504,13 +504,21 @@ function renderImportHub(){
  </div>`;
 }
 function renderPostgameImport(){
+ const legacy=isNative&&!state.nativeFocusedImport;
  return `${renderImportedMatchReport()}<section class="panel">
-  <div class="section-head"><div><h2>Importar relatório do Trophy Manager</h2><p>Jogo concluído, resultado e estatísticas.</p></div></div>
-  <button class="btn primary full" type="button" data-action="importTMPost">⚽ ⇩ Importar Pós-jogo do TM</button>
-  <p class="tiny">Na APK: abre o jogo concluído → Relatório final → toca em «⇩ Importar Pós-jogo» no navegador atualizado ou «⇩ Jogo» / «⇩ Preview» na APK anterior. A RJP recebe o resultado e apresenta-o para confirmação. Uma partida em direto não é aceite como relatório final.</p>
-  <details><summary>Alternativa: colar o texto do relatório</summary><p class="tiny">Disponível também na WebApp. Copia o texto da página oficial do TM e cola-o aqui. A origem do texto colado não pode ser verificada automaticamente.</p>
-  <textarea id="matchReportPaste" rows="6" maxlength="30000" placeholder="A.D.C.R.Pereira&#10;3 - 1&#10;União Desportiva de Leiria&#10;Relatório do Jogo&#10;..."></textarea>
-  <button type="button" class="btn" data-action="parsePastedMatchReport">Analisar relatório colado</button></details>
+  <div class="section-head"><div><h2>⚽ Importar relatório do Trophy Manager</h2><p>Jogo concluído, resultado e estatísticas.</p></div></div>
+  <button class="btn primary full" type="button" data-action="importTMPost">⇩ Abrir TM para importar Pós-jogo</button>
+  ${legacy?`<p class="warning"><b>Navegador Android antigo identificado.</b> Depois de abrires o relatório final no TM, usa «⇩ Jogo» se existir. Na versão da tua imagem, usa «⇩ Ler antevisão»: esse botão pode enviar o texto visível para análise do Pós-jogo, apesar do nome. Não garantimos que o relatório completo seja capturado.</p>`:
+   `<p class="tiny">Na APK atualizada, abre o relatório final e toca em «⇩ IMPORTAR PÓS-JOGO» no navegador. A informação recolhida é apresentada para confirmação antes de guardar.</p>`}
+  <div class="tm-post-paste">
+   <h3>Alternativa sem instalar outra APK</h3>
+   <p class="tiny">Se o botão antigo falhar, copia o <b>texto do relatório final</b> no TM e regressa aqui. Podes colar com um toque, quando o Android permitir acesso à área de transferência, ou colar diretamente no campo.</p>
+   <button type="button" class="btn secondary full" data-action="pasteClipboardPost">⇩ Colar texto copiado e analisar</button>
+   <label class="form-label" for="matchReportPaste">Texto do relatório final do TM</label>
+   <textarea id="matchReportPaste" rows="6" maxlength="30000" placeholder="Resultado, Relatório do Jogo, Relatório dos Jogadores e restantes dados do relatório..."></textarea>
+   <button type="button" class="btn" data-action="parsePastedMatchReport">Analisar o texto escrito ou colado</button>
+   <p class="tiny">O texto colado é de origem não verificada. Não guarda o resultado automaticamente; confirma adversário, data, resultado e formação antes de guardar.</p>
+  </div>
   <p class="warning">Não confundas o marcador em direto com o relatório final. Os 11 titulares só ficam confirmados após validação.</p>
  </section>${renderPlayerFormEvolution()}`;
 }
@@ -850,7 +858,7 @@ async function consumeNativeImport(){
    if(payload?.kind==='marketPlayer'||pending?.matchId){
     notify('Falha na leitura do TM: '+e.message,true);
    }else{
-    state.importNotice={kind:'failed',type,message:String(e.message||'Erro na captura.').slice(0,350),source:importedSourceSummary(payload)};
+    state.importNotice={kind:'failed',type,message:(String(e.message||'Erro na captura.').slice(0,260)+(type==='post'&&!state.nativeFocusedImport?' Na APK antiga, podes copiar o relatório e usar «Colar texto copiado e analisar» em Pós-jogo.':'')),source:importedSourceSummary(payload)};
     state.tab='importar';state.importStage=type;render();
     notify('Importação TM não concluída. Consulta o diagnóstico no separador Importar TM.',true);
    }
@@ -862,15 +870,20 @@ async function consumeNativeImport(){
  */
 function beginTMMatchImport(type){
  if(!isNative){
-  notify('A importação automática exige o navegador integrado da APK. Na WebApp podes colar os dados da página TM.',true);
+  state.tab='importar';state.importStage=type==='post'?'post':'preview';render();
+  notify('Na WebApp, o TM não permite acesso à sessão privada. Copia o texto e utiliza a alternativa de importação.',true);
   return;
  }
  if(!['preview','post'].includes(type))return;
+ if(type==='post'&&!state.nativeFocusedImport&&!window.confirm(
+  'A tua APK tem o navegador antigo. Para tentar importar o Pós-jogo:\\n\\n1. Abre o jogo concluído e o relatório final.\\n2. Toca em «⇩ Jogo» ou, na versão da tua imagem, «⇩ Ler antevisão».\\n3. Confirma a captura e regressa à RJP.\\n\\nSe falhar, regressa a Importar TM → Pós-jogo e usa «Colar texto copiado e analisar». Abrir o TM?'
+ ))return;
  try{localStorage.setItem(TM_CAPTURE_KEY,JSON.stringify({type,createdAt:Date.now()}));}
  catch{notify('Não foi possível iniciar a captura TM.',true);return;}
- state.importNotice={type,kind:'awaiting',message:'Abre a página correspondente no TM e toca no botão de captura; a RJP recolherá o texto visível.',source:null};
+ state.importNotice={type,kind:'awaiting',message:type==='post'&&!state.nativeFocusedImport?
+  'APK antiga: abre o relatório completo e utiliza «⇩ Jogo» ou «⇩ Ler antevisão». Se falhar, cola o texto no separador Pós-jogo.':
+  'Abre a página correspondente no TM e toca no botão de captura; a RJP recolherá o texto visível.',source:null};
  state.tab='importar';state.importStage=type==='preview'?'preview':'post';render();
- notify(type==='preview'?'Abre o Preview no TM e toca em ⇩ Importar Pré-jogo (ou ⇩ Preview na APK antiga).':'Abre o relatório final no TM e toca em ⇩ Importar Pós-jogo (ou ⇩ Jogo / ⇩ Preview na APK antiga).');
  openTM(state.nativeFocusedImport?(type==='preview'?'preview':'report'):'home');
 }
 async function openTM(page='players'){if(!isNative){window.open(page==='market'?'https://trophymanager.com/transfer/':['home','preview','report'].includes(page)?'https://trophymanager.com/home/':'https://trophymanager.com/players/','_blank','noopener,noreferrer');return;}
@@ -938,9 +951,32 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
   if(!match||!db.matchPlans.some(p=>p.id===match.planId)){notify('Associa primeiro um plano pré-jogo ao resultado.',true);return;}
   state.actualElevenMatch=match.id;render();return;
  }
+ if(action==='pasteClipboardPost'){
+  const field=$('matchReportPaste');
+  if(!field)return;
+  if(!navigator.clipboard?.readText){
+   field.focus();
+   notify('Leitura direta da área de transferência indisponível nesta APK. Mantém premido no campo e escolhe Colar.',true);
+   return;
+  }
+  navigator.clipboard.readText().then(raw=>{
+   if(!raw?.trim())throw Error('A área de transferência está vazia.');
+   if(raw.length>30000)throw Error('Texto maior que 30 000 carateres. Copia apenas o relatório final do jogo.');
+   field.value=raw;
+   state.reportDraft=parsePastedMatchReport(raw,db.club);
+   state.importNotice={kind:'partial',type:'post',message:'Texto recebido da área de transferência. Origem não verificada: confirma todos os campos.',source:null};
+   state.tab='importar';state.importStage='post';render();
+   notify('Texto analisado. Revê e confirma o relatório antes de guardar.');
+  }).catch(error=>{
+   field.focus();
+   notify('Não foi possível importar da área de transferência: '+error.message+' Usa o campo de texto e escolhe Colar.',true);
+  });
+  return;
+ }
  if(action==='parsePastedMatchReport'){
   try{
    state.reportDraft=parsePastedMatchReport($('matchReportPaste')?.value||'',db.club);
+   state.importNotice={kind:'partial',type:'post',message:'Texto inserido manualmente. Origem não verificada: confirma todos os campos.',source:null};
    state.tab='importar';state.importStage='post';render();notify('Texto analisado. Confirma o resultado e a formação antes de guardar.');
   }catch(error){notify(error.message,true);}
   return;
