@@ -88,6 +88,49 @@ function renderFormWatchlist(){
   <p class="tiny">${summary.review} para rever opções · ${summary.incomplete} com lacunas de registo. São alertas de observação, não alterações ao onze nem decisões automáticas.</p>
  </section>`;
 }
+/** Cartão do clube e comparação das formações usando apenas registos locais. */
+function renderClubPanel(formations){
+ const info=clubDashboard(db,formations);
+ if(info.demo)return `<section class="panel club-card"><h1>◈ Clube</h1>
+   <p>Este ecrã utiliza exclusivamente o plantel e os resultados guardados. Os jogadores de demonstração não permitem avaliar o teu clube.</p>
+   <button class="btn primary" data-tab="importar">⇩ Importar plantel real</button></section>`;
+ const form=info.recentSummary;
+ const metric=(label,value,description)=>`<div class="club-metric"><small>${safe(label)}</small><strong>${safe(value)}</strong><small>${safe(description)}</small></div>`;
+ const resultLabel={V:'Vitória',E:'Empate',D:'Derrota'};
+ return `<section class="panel club-card">
+  <div class="section-head"><div><h1>◈ ${safe(info.club||'Clube não identificado')}</h1><p>Indicadores do clube com origem no plantel e nos jogos registados na RJP.</p></div><button class="btn" data-tab="importar">⇩ Importar TM</button></div>
+  <div class="club-metrics">
+   ${metric('Jogadores no plantel',info.roster,info.availability.available+' disponíveis')}
+   ${metric('Índice RJP melhor XI',info.index==null?'—':num(info.index)+'/100',info.best?'Formação: '+info.best.name:'Não existe onze elegível')}
+   ${metric('Jogos guardados',info.recordedMatches,'Histórico local, não necessariamente completo')}
+   ${metric('Forma últimos 5',form.played?form.points+' / '+(form.played*3)+' pts':'—',form.played?form.wins+' V · '+form.draws+' E · '+form.losses+' D':'Sem resultados registados')}
+  </div>
+  <p class="tiny">O índice do XI é uma estimativa heurística RJP — não é a pontuação oficial TM, a probabilidade de vencer nem o Club Power de outro projeto.</p>
+ </section>
+ <section class="panel"><div class="section-head"><div><h2>Últimos jogos registados</h2><p>${form.played?form.gf+' golos marcados · '+form.ga+' sofridos nos '+form.played+' últimos registos':'Não existem partidas confirmadas no histórico local.'}</p></div><button class="btn" data-tab="resultados">Ver resultados</button></div>
+ ${info.recent.length?`<div class="club-match-list">${info.recent.map(g=>`<div class="club-match"><span class="club-result club-result-${g.result}" aria-label="${resultLabel[g.result]}">${g.result}</span><div><b>${safe(g.opponent)}</b><small>${safe(g.date)} ${g.venue?'· '+safe(g.venue):''}</small></div><strong>${g.gf}–${g.ga}</strong></div>`).join('')}</div>`:'<p class="muted">Importa um relatório final em «Importar TM → Pós-jogo» para começares o histórico.</p>'}
+ <p class="tiny">Os resultados apresentados correspondem aos últimos cinco jogos <b>guardados</b>, não necessariamente aos últimos cinco jogos realizados no Trophy Manager.</p>
+ </section>
+ <section class="panel"><div class="section-head"><div><h2>Comparar formações</h2><p>Índice do XI, adaptação posicional e diferenças entre alternativas.</p></div><button class="btn" data-tab="analise">Ver análise completa</button></div>
+ ${info.formations.length?`<div class="club-formation-list">${info.formations.slice(0,7).map((f,i)=>`<button class="club-formation-row" data-form="${safe(f.name)}">
+  <span class="club-rank">${i+1}º</span><div><b>${safe(f.name)}</b><small>${f.outside} jogadores fora de posição natural · adequação média ${num(f.positionFit)}%</small></div>
+  <div><strong>${num(f.score)}</strong><small>−${num(f.positionLoss)} adaptação</small></div>
+ </button>`).join('')}</div>`:'<p class="warning">Não existem onze jogadores elegíveis para calcular uma comparação credível.</p>'}
+ <details class="club-formula"><summary>Como são calculadas estas notas?</summary>
+  <p>O índice técnico resulta dos atributos do jogador (escala 0–20) ponderados pelos pesos definidos na RJP para cada posição. É convertido para 0–100.</p>
+  <p>O índice ajustado inclui a adequação à posição, um bónus limitado de rotina e o fator de condição quando essa informação está disponível. O melhor onze é escolhido sem repetir jogadores e respeitando as restrições de elegibilidade configuradas.</p>
+  <p>A perda por adaptação é a média das diferenças entre índice técnico e índice após adequação posicional. <b>Não</b> mede o efeito da rotina, condição física ou probabilidade de vitória.</p>
+  <p>As diferenças são estimativas internas, não fórmulas oficiais nem extraídas do Tactics Pro.</p>
+ </details></section>
+ <section class="panel"><h2>Referências do melhor onze</h2>
+ ${info.top.length?`<div class="club-top-list">${info.top.map(p=>`<div class="club-top-player"><span>${safe(p.playerName)} <small>· ${safe(p.role)}</small></span><strong>${num(p.adjusted)}/100</strong></div>`).join('')}</div>`:'<p class="muted">Importa jogadores elegíveis para apresentar os destaques.</p>'}
+ <p class="tiny">Apenas os três índices mais altos do onze otimizado, não os jogadores com melhor nota TM no último encontro.</p>
+ </section>
+ <section class="panel"><h2>Evolução dos resultados por ano civil</h2>
+ ${info.years.length?`<div class="club-year-list">${info.years.map(y=>`<div class="club-year"><b>${safe(y.year)}</b><span>${y.played} jogos · ${y.won} V / ${y.drawn} E / ${y.lost} D</span><span>${y.gf}–${y.ga} golos</span></div>`).join('')}</div>`:'<p class="muted">Ainda sem resultados históricos registados.</p>'}
+ <p class="tiny">Agrupamento por <b>ano civil</b>, não por época oficial do TM. Palmarés, estádio e classificação oficial não são inventados nem deduzidos de páginas que não foram importadas.</p>
+ </section>`;
+}
 function renderAnalysis(selected,all){
  if(!selected)return `<section class="panel"><h1>Não foi possível formar onze elegível</h1><p>Para calcular o melhor onze precisas de, pelo menos, 11 jogadores disponíveis, incluindo um guarda-redes e posições compatíveis.</p><button class="btn primary" data-tab="importar">Importar plantel</button><button class="btn" data-tab="plantel">Rever jogadores</button><button class="btn primary" data-action="newTactic">Criar tática personalizada</button><button class="btn" data-tab="resultados">Resultados dos jogos</button></section>`;
  const bench=selected.bench||[];
