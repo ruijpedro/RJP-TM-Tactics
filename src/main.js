@@ -485,14 +485,14 @@ function renderImportHub(){
  return `<section class="panel import-hub-head"><div class="section-head"><div><h1>⇩ Importar TM</h1><p>Escolhe o que queres importar. O pré-jogo e o pós-jogo abrem o Trophy Manager para capturar a página; os dados são revistos antes de guardar.</p></div></div>
   <div class="import-direct-actions" role="group" aria-label="Importar do Trophy Manager">
    <button type="button" class="import-direct import-direct-preview" data-action="importTMPreview"><b>📅 ⇩ Importar Pré-jogo</b><small>Abre o Preview do próximo jogo no TM</small></button>
-   <button type="button" class="import-direct import-direct-post" data-action="importTMPost"><b>⚽ ⇩ Importar Pós-jogo</b><small>Abre o relatório de um jogo concluído no TM</small></button>
+   <button type="button" class="import-direct import-direct-post" data-action="importTMPost"><b>⚽ ⇩ Importar Pós-jogo</b><small>${isNative&&!state.nativeFocusedImport?'APK antiga: abre o relatório e usa «⇩ Ler antevisão»':'Abre o relatório de um jogo concluído no TM'}</small></button>
    <button type="button" class="import-direct import-direct-roster" data-action="importStage" data-stage="plantel"><b>♟ ⇩ Importar Plantel</b><small>Ver importação dos jogadores</small></button>
   </div>
   <h2 class="import-stage-heading">Consultar e confirmar dados</h2>
   <div class="import-stage-tabs" role="group" aria-label="Ver dados de Pré-jogo, Pós-jogo ou Plantel">
    ${item('preview','📅','Pré-jogo','Preview / colar')}${item('post','⚽','Pós-jogo','Relatório / colar')}${item('plantel','♟','Plantel','Jogadores')}
   </div>
-  <p class="tiny">${isNative?(state.nativeFocusedImport?'Navegador preparado para importar o tipo de jogo selecionado.':'APK anterior: após abrir a página no TM, utiliza o botão «⇩ Preview» ou «⇩ Jogo».'):'Na WebApp não é possível ler a sessão privada do TM: utiliza os campos de texto colado.'} Os dados só são guardados depois de confirmares.</p>
+  <p class="tiny">${isNative?(state.nativeFocusedImport?'Navegador preparado para importar o tipo de jogo selecionado.':'APK antiga: «⇩ Ler antevisão» recolhe o texto visível e pode encaminhá-lo para Pós-jogo. Se falhar, utiliza a alternativa por texto copiado.'):'Na WebApp não é possível ler a sessão privada do TM: utiliza os campos de texto colado.'} Os dados só são guardados depois de confirmares.</p>
   ${renderImportNotice()}
  </section>
  <div id="import-stage-content">
@@ -963,8 +963,10 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
    if(!raw?.trim())throw Error('A área de transferência está vazia.');
    if(raw.length>30000)throw Error('Texto maior que 30 000 carateres. Copia apenas o relatório final do jogo.');
    field.value=raw;
-   state.reportDraft=parsePastedMatchReport(raw,db.club);
-   state.importNotice={kind:'partial',type:'post',message:'Texto recebido da área de transferência. Origem não verificada: confirma todos os campos.',source:null};
+   const parsed=parsePastedMatchReport(raw,db.club);
+   const audit=inspectTMExtraction('post',parsed);
+   state.reportDraft=parsed;
+   state.importNotice={kind:'partial',type:'post',message:'Texto recebido da área de transferência. Origem não verificada: confirma todos os campos. '+audit.message,missing:audit.missing,source:null};
    state.tab='importar';state.importStage='post';render();
    notify('Texto analisado. Revê e confirma o relatório antes de guardar.');
   }).catch(error=>{
@@ -975,8 +977,10 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
  }
  if(action==='parsePastedMatchReport'){
   try{
-   state.reportDraft=parsePastedMatchReport($('matchReportPaste')?.value||'',db.club);
-   state.importNotice={kind:'partial',type:'post',message:'Texto inserido manualmente. Origem não verificada: confirma todos os campos.',source:null};
+   const parsed=parsePastedMatchReport($('matchReportPaste')?.value||'',db.club);
+   const audit=inspectTMExtraction('post',parsed);
+   state.reportDraft=parsed;
+   state.importNotice={kind:'partial',type:'post',message:'Texto inserido manualmente. Origem não verificada: confirma todos os campos. '+audit.message,missing:audit.missing,source:null};
    state.tab='importar';state.importStage='post';render();notify('Texto analisado. Confirma o resultado e a formação antes de guardar.');
   }catch(error){notify(error.message,true);}
   return;
