@@ -1,3 +1,6 @@
+import {valuationScenarios,renewalPlan} from './renewal.js';
+import {directorReport,simulateSales} from './director.js';
+import {clubDashboard} from './club-dashboard.js';
 import {parseMarketProfile} from './market-profile.js';
 import {APP_VERSION,confirmOtaReady,checkOtaUpdate,installOtaUpdate} from './ota.js';
 import './style.css';
@@ -39,9 +42,10 @@ if(!Array.isArray(db.investments))db.investments=[];
 db.investments=sanitizeInvestmentList(db.investments);
 if(!Array.isArray(db.matchHistory))db.matchHistory=[];
 db.matchHistory=sanitizeOwnMatches(db.matchHistory);
+if(!db.directorProfiles||typeof db.directorProfiles!=='object'||Array.isArray(db.directorProfiles))db.directorProfiles={};
 if(!Array.isArray(db.matchPlans))db.matchPlans=[];
 db.matchPlans=sanitizeMatchPlans(db.matchPlans);
-const state={importStage:'preview',importNotice:null,formPlayerId:'',ratingEvidenceMatchId:'',reportDraft:null,nativeDomMatchCapable:false,nativeFocusedImport:false,actualElevenSuggestion:null,actualElevenMatch:null,rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
+const state={saleIds:[],importStage:'preview',importNotice:null,formPlayerId:'',ratingEvidenceMatchId:'',reportDraft:null,nativeDomMatchCapable:false,nativeFocusedImport:false,actualElevenSuggestion:null,actualElevenMatch:null,rivalCandidate:null,tab:'analise',formation:'auto',position:'DC',detail:null,edit:null,sort:'score',compareA:null,compareB:null,tacticDraft:null,tacticOrigin:null,devView:'treino',devPlayer:'',devRole:'auto',devPosition:'DC',devLevel:'competitivo',investmentEdit:null,reviewVenue:'todos',reviewLevel:'todos'};
 const $=id=>document.getElementById(id);
 const isNative=Capacitor.isNativePlatform();
 if(isNative){
@@ -61,9 +65,9 @@ function render(){
  <header class="topbar"><div class="brand"><img src="./icons/icon.svg" alt=""/><div><strong>RJP TM <em>TACTICS</em></strong><small>ASSISTENTE DE TREINADOR · V${safe(APP_VERSION)}</small></div></div><button class="top-action" id="otaCheck" title="Verificar atualização">↻ Atualizar</button><button class="top-action" data-action="openTM" title="Abrir Trophy Manager">↗ <span>Jogar TM</span></button></header>
  <main class="main">
   <section class="topnote ${db.demo?'demo':'real'}"><span class="dot"></span>${db.demo?'MODO DEMONSTRAÇÃO — 23 jogadores fictícios':safe(db.club||'PLANTEL IMPORTADO')+' · '+db.players.length+' jogadores'}<span class="small">${db.demo?'Importa o teu plantel real para obter recomendações úteis.':db.updated?'Atualizado '+new Date(db.updated).toLocaleString('pt-PT'):''}</span></section>
-  ${state.tab==='analise'?renderAnalysis(selection,result):state.tab==='plantel'?renderSquad():state.tab==='comparar'?renderCompare():state.tab==='taticas'?renderTactics():state.tab==='desenvolver'?renderDevelopment():state.tab==='adversario'?renderOpponent(result):state.tab==='resultados'?renderOwnMatches(result):state.tab==='investir'?renderInvestments():state.tab==='importar'?renderImportHub():renderSettings()}
+  ${state.tab==='analise'?renderAnalysis(selection,result):state.tab==='clube'?renderClubPanel(result):state.tab==='plantel'?renderSquad():state.tab==='director'?renderDirector():state.tab==='comparar'?renderCompare():state.tab==='taticas'?renderTactics():state.tab==='desenvolver'?renderDevelopment():state.tab==='adversario'?renderOpponent(result):state.tab==='resultados'?renderOwnMatches(result):state.tab==='investir'?renderInvestments():state.tab==='importar'?renderImportHub():renderSettings()}
  </main>
- <nav class="bottom-nav" aria-label="Menu"><button class="${state.tab==='analise'?'active':''}" data-tab="analise"><b>▦</b>Análise</button><button class="${state.tab==='plantel'?'active':''}" data-tab="plantel"><b>♟</b>Plantel</button><button class="${state.tab==='importar'?'active':''}" data-tab="importar"><b>⇩</b>Importar TM</button><button class="${state.tab==='comparar'?'active':''}" data-tab="comparar"><b>⇄</b>Comparar</button><button class="${state.tab==='taticas'?'active':''}" data-tab="taticas"><b>▤</b>Táticas</button><button class="${state.tab==='desenvolver'?'active':''}" data-tab="desenvolver"><b>↗</b>Treino +</button><button class="${state.tab==='investir'?'active':''}" data-tab="investir"><b>€</b>Mercado</button><button class="${state.tab==='adversario'?'active':''}" data-tab="adversario"><b>◉</b>Adversário</button><button class="${state.tab==='definicoes'?'active':''}" data-tab="definicoes"><b>⚙</b>Opções</button></nav>
+ <nav class="bottom-nav" aria-label="Menu"><button class="${state.tab==='analise'?'active':''}" data-tab="analise"><b>▦</b>Análise</button><button class="${state.tab==='clube'?'active':''}" data-tab="clube"><b>◈</b>Clube</button><button class="${state.tab==='plantel'?'active':''}" data-tab="plantel"><b>♟</b>Plantel</button><button class="${state.tab==='importar'?'active':''}" data-tab="importar"><b>⇩</b>Importar TM</button><button class="${state.tab==='comparar'?'active':''}" data-tab="comparar"><b>⇄</b>Comparar</button><button class="${state.tab==='taticas'?'active':''}" data-tab="taticas"><b>▤</b>Táticas</button><button class="${state.tab==='desenvolver'?'active':''}" data-tab="desenvolver"><b>↗</b>Treino +</button><button class="${state.tab==='director'?'active':''}" data-tab="director"><b>◆</b>Diretor</button><button class="${state.tab==='investir'?'active':''}" data-tab="investir"><b>€</b>Mercado</button><button class="${state.tab==='adversario'?'active':''}" data-tab="adversario"><b>◉</b>Adversário</button><button class="${state.tab==='definicoes'?'active':''}" data-tab="definicoes"><b>⚙</b>Opções</button></nav>
  <div id="toast" class="toast hidden" role="status"></div>
  ${state.detail?renderDetails():''}
  ${state.edit?renderEdit():''}
@@ -82,6 +86,49 @@ function renderFormWatchlist(){
  return `<section class="panel form-watch-panel"><div class="section-head"><div><h2>📉 Acompanhamento do plantel</h2><p>${summary.total} jogadores com duas notas registadas abaixo de 5,0.</p></div><button class="btn" data-tab="resultados">Analisar notas →</button></div>
   ${snippets}
   <p class="tiny">${summary.review} para rever opções · ${summary.incomplete} com lacunas de registo. São alertas de observação, não alterações ao onze nem decisões automáticas.</p>
+ </section>`;
+}
+/** Cartão do clube e comparação das formações usando apenas registos locais. */
+function renderClubPanel(formations){
+ const info=clubDashboard(db,formations);
+ if(info.demo)return `<section class="panel club-card"><h1>◈ Clube</h1>
+   <p>Este ecrã utiliza exclusivamente o plantel e os resultados guardados. Os jogadores de demonstração não permitem avaliar o teu clube.</p>
+   <button class="btn primary" data-tab="importar">⇩ Importar plantel real</button></section>`;
+ const form=info.recentSummary;
+ const metric=(label,value,description)=>`<div class="club-metric"><small>${safe(label)}</small><strong>${safe(value)}</strong><small>${safe(description)}</small></div>`;
+ const resultLabel={V:'Vitória',E:'Empate',D:'Derrota'};
+ return `<section class="panel club-card">
+  <div class="section-head"><div><h1>◈ ${safe(info.club||'Clube não identificado')}</h1><p>Indicadores do clube com origem no plantel e nos jogos registados na RJP.</p></div><button class="btn" data-tab="importar">⇩ Importar TM</button></div>
+  <div class="club-metrics">
+   ${metric('Jogadores no plantel',info.roster,info.availability.available+' disponíveis')}
+   ${metric('Índice RJP melhor XI',info.index==null?'—':num(info.index)+'/100',info.best?'Formação: '+info.best.name:'Não existe onze elegível')}
+   ${metric('Jogos guardados',info.recordedMatches,'Histórico local, não necessariamente completo')}
+   ${metric('Forma últimos 5',form.played?form.points+' / '+(form.played*3)+' pts':'—',form.played?form.wins+' V · '+form.draws+' E · '+form.losses+' D':'Sem resultados registados')}
+  </div>
+  <p class="tiny">O índice do XI é uma estimativa heurística RJP — não é a pontuação oficial TM, a probabilidade de vencer nem o Club Power de outro projeto.</p>
+ </section>
+ <section class="panel"><div class="section-head"><div><h2>Últimos jogos registados</h2><p>${form.played?form.gf+' golos marcados · '+form.ga+' sofridos nos '+form.played+' últimos registos':'Não existem partidas confirmadas no histórico local.'}</p></div><button class="btn" data-tab="resultados">Ver resultados</button></div>
+ ${info.recent.length?`<div class="club-match-list">${info.recent.map(g=>`<div class="club-match"><span class="club-result club-result-${g.result}" aria-label="${resultLabel[g.result]}">${g.result}</span><div><b>${safe(g.opponent)}</b><small>${safe(g.date)} ${g.venue?'· '+safe(g.venue):''}</small></div><strong>${g.gf}–${g.ga}</strong></div>`).join('')}</div>`:'<p class="muted">Importa um relatório final em «Importar TM → Pós-jogo» para começares o histórico.</p>'}
+ <p class="tiny">Os resultados apresentados correspondem aos últimos cinco jogos <b>guardados</b>, não necessariamente aos últimos cinco jogos realizados no Trophy Manager.</p>
+ </section>
+ <section class="panel"><div class="section-head"><div><h2>Comparar formações</h2><p>Índice do XI, adaptação posicional e diferenças entre alternativas.</p></div><button class="btn" data-tab="analise">Ver análise completa</button></div>
+ ${info.formations.length?`<div class="club-formation-list">${info.formations.slice(0,7).map((f,i)=>`<button class="club-formation-row" data-form="${safe(f.name)}">
+  <span class="club-rank">${i+1}º</span><div><b>${safe(f.name)}</b><small>${f.outside} jogadores fora de posição natural · adequação média ${num(f.positionFit)}%</small></div>
+  <div><strong>${num(f.score)}</strong><small>−${num(f.positionLoss)} adaptação</small></div>
+ </button>`).join('')}</div>`:'<p class="warning">Não existem onze jogadores elegíveis para calcular uma comparação credível.</p>'}
+ <details class="club-formula"><summary>Como são calculadas estas notas?</summary>
+  <p>O índice técnico resulta dos atributos do jogador (escala 0–20) ponderados pelos pesos definidos na RJP para cada posição. É convertido para 0–100.</p>
+  <p>O índice ajustado inclui a adequação à posição, um bónus limitado de rotina e o fator de condição quando essa informação está disponível. O melhor onze é escolhido sem repetir jogadores e respeitando as restrições de elegibilidade configuradas.</p>
+  <p>A perda por adaptação é a média das diferenças entre índice técnico e índice após adequação posicional. <b>Não</b> mede o efeito da rotina, condição física ou probabilidade de vitória.</p>
+  <p>As diferenças são estimativas internas, não fórmulas oficiais nem extraídas do Tactics Pro.</p>
+ </details></section>
+ <section class="panel"><h2>Referências do melhor onze</h2>
+ ${info.top.length?`<div class="club-top-list">${info.top.map(p=>`<div class="club-top-player"><span>${safe(p.playerName)} <small>· ${safe(p.role)}</small></span><strong>${num(p.adjusted)}/100</strong></div>`).join('')}</div>`:'<p class="muted">Importa jogadores elegíveis para apresentar os destaques.</p>'}
+ <p class="tiny">Apenas os três índices mais altos do onze otimizado, não os jogadores com melhor nota TM no último encontro.</p>
+ </section>
+ <section class="panel"><h2>Evolução dos resultados por ano civil</h2>
+ ${info.years.length?`<div class="club-year-list">${info.years.map(y=>`<div class="club-year"><b>${safe(y.year)}</b><span>${y.played} jogos · ${y.won} V / ${y.drawn} E / ${y.lost} D</span><span>${y.gf}–${y.ga} golos</span></div>`).join('')}</div>`:'<p class="muted">Ainda sem resultados históricos registados.</p>'}
+ <p class="tiny">Agrupamento por <b>ano civil</b>, não por época oficial do TM. Palmarés, estádio e classificação oficial não são inventados nem deduzidos de páginas que não foram importadas.</p>
  </section>`;
 }
 function renderAnalysis(selected,all){
@@ -150,6 +197,14 @@ function renderPitch(starters){
  const coords=pitchCoordinates(starters);
  return starters.map((s,i)=>{const c=coords[i],n=s.player.name.split(/\s+/);const short=(n.length>1?n[0][0]+'. '+n[n.length-1]:n[0]);return `<button class="pitch-player ${capScore(s.score)}" style="left:${c.x}%;top:${c.y}%" data-player="${safe(s.player.id)}" title="${safe(s.player.name)}"><span class="pitch-score">${Math.round(s.score)}</span><span class="pitch-name">${safe(short)}</span><span class="pitch-pos">${safe(s.position)}</span></button>`;}).join('');
 }
+function renderDirector(){
+ if(db.demo)return '<section class="panel"><h1>Diretor desportivo</h1><p>Importa o plantel real primeiro.</p><button class="btn" data-tab="importar">Importar</button></section>';
+ const opts={maxForeigners:db.maxForeigners,clubCountry:db.clubCountry};const profiles=db.directorProfiles||{};const report=directorReport(db.players,db.formations,opts,profiles);const ids=state.saleIds||[];const sim=simulateSales(db.players,ids,db.formations,opts,report.baseline);
+ const money=v=>v==null?'Por apurar':Math.round(v).toLocaleString('pt-PT');
+ const plan=renewalPlan(db.players,profiles,report.baseline?.starters.map(s=>s.position)||[]);
+ return `<section class="panel"><h1>Diretor desportivo</h1><p>Sucessão interna, capitalização e simulação conjunta. Índices próprios, não REC oficial.</p><h2>Plano a três épocas</h2><p>Projeção de idade e cobertura natural; não prevê evolução de atributos nem garante disponibilidade. Idade de revisão: 30 anos.</p>${plan.map(e=>`<details><summary>Época +${e.season}</summary>${e.positions.map(p=>`<p><b>${safe(p.position)}</b> · ${p.risk} · ${p.successors.map(q=>safe(q.name)+" ("+q.age+")").join(", ")||"Sem sucessor"} · Rever: ${p.review.map(q=>safe(q.name)).join(", ")||"—"}</p>`).join("")}</details>`).join("")}<h2>Simular saídas (${ids.length})</h2><p>Formação: ${safe(sim.before?.name||'Indisponível')} · Antes: ${sim.before?num(sim.before.average):'—'} · Depois: ${sim.after?num(sim.after.average):'Sem onze válido'}</p><p>Perda estimada: ${sim.loss==null?'—':num(sim.loss)} · Perda de suplentes: ${sim.benchLoss??'—'}</p>${sim.changes.map(c=>`<p>${safe(c.position)}: ${safe(c.before.name)} → ${safe(c.after.name)}</p>`).join('')}<button class="btn" data-action="directorReset">Limpar simulação</button></section>${report.players.map(r=>`<section class="panel"><h2>${safe(r.player.name)} · ${safe(r.action)}</h2><p>${safe(r.player.fp)} · ${r.player.age} anos · ${safe(r.confidence)}</p><p>Perda no onze: ${r.sim.loss==null?'Sem onze válido':num(r.sim.loss)} · Lucro estimado: ${money(r.profit)}</p>${r.successors.map(x=>`<p><b>${safe(x.position)}</b>: ${x.players.slice(0,3).map(q=>safe(q.player.name)+(q.younger?' (mais jovem)':'')+' '+num(q.score)).join(', ')||'Sem sucessor equivalente'}</p>`).join('')}<p>Reconversões a estudar: ${r.alternative.map(x=>safe(x.position)+' '+num(x.score)).join(', ')||'—'}</p><button class="btn" data-action="directorToggle" data-id="${safe(r.player.id)}">${ids.includes(r.player.id)?'Retirar da simulação':'Simular venda'}</button><details><summary>Valorização a três épocas</summary><p>Cenários com taxas anuais por época introduzidas pelo utilizador, não preços de mercado previstos.</p>${(valuationScenarios(r.meta)||[]).map(v=>`<p>Época +${v.season}: ${money(v.low)} / ${money(v.mid)} / ${money(v.high)}</p>`).join("")||"Sem referência e taxas válidas."}</details><form data-director-id="${safe(r.player.id)}"><label>Desenvolvimento<select name="development" class="select"><option value="">Desconhecido</option><option value="growing" ${r.meta.development==='growing'?'selected':''}>Em evolução</option><option value="complete" ${r.meta.development==='complete'?'selected':''}>Completo</option></select></label>${[['buy','Compra'],['sale','Venda estimada'],['wage','Salário semanal'],['paid','Salários já pagos e outros custos'],['fee','Comissão (%)']].map(([k,l])=>`<label>${l}<input class="select" type="number" min="0" ${k==='fee'?'max="99" step="0.1"':''} name="${k}" value="${safe(r.meta[k]??'')}"></label>`).join('')}${[["lowRate","Variação pessimista por época (%)"],["midRate","Variação central por época (%)"],["highRate","Variação otimista por época (%)"]].map(([k,l])=>`<label>${l}<input class="select" type="number" min="-100" step="0.1" name="${k}" value="${safe(r.meta[k]??"")}"></label>`).join("")}<button class="btn" type="submit">Guardar dados</button></form></section>`).join('')}`;
+}
+
 function renderSquad(){
  const rank=rankByPosition(db.players,state.position);
  return `<section class="panel"><div class="section-head"><div><h1>Plantel</h1><p>${db.players.length} jogadores · ordenação por posição</p></div><button class="btn tinybtn" data-action="add">+ Jogador</button></div><label for="roleChoice" class="form-label">Classificar jogadores para:</label><select class="select" id="roleChoice">${POSITIONS.map(p=>`<option value="${p}" ${state.position===p?'selected':''}>${p}</option>`).join('')}</select><div class="player-list">${rank.map((x,i)=>`<button class="player-row" data-player="${safe(x.player.id)}"><span class="row-num">${i+1}</span><div class="player-col"><b>${safe(x.player.name)}</b><small>${safe(x.player.fp)} · ${x.player.age||'?'} anos · ${foreignStatus(x.player,db.clubCountry)===true?"🌍 Estrangeiro":foreignStatus(x.player,db.clubCountry)===false?"Nacional":"⚠ País por confirmar"} · rotina ${x.player.routine}${unavailableReason(x.player)==='lesionado'?' · lesionado':''}</small></div><div class="player-score">${badge(x.score)}<small>adequação ${Math.round(x.adapt*100)}%</small></div></button>`).join('')}</div></section>`;
@@ -813,6 +868,16 @@ async function openTM(page='players'){if(!isNative){window.open(page==='market'?
  try{await TMBridge.openBrowser({page});}catch(e){notify('Navegador não disponível nesta compilação. '+e.message,true);}}
 function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-form],[data-player]');if(!el)return;
  const action=el.dataset.action;
+ if(action==='directorReset'){state.saleIds=[];render();return;}
+ if(action==='directorToggle'){
+  const player=db.players.find(p=>String(p.id)===String(el.dataset.id));
+  if(!player)return;
+  const ids=new Set(state.saleIds||[]);
+  if(ids.has(String(player.id)))ids.delete(String(player.id));
+  else ids.add(String(player.id));
+  state.saleIds=[...ids];
+  render();return;
+ }
  if(action==='retryImportTM'){beginTMMatchImport(el.dataset.stage);return;}
  if(action==='cancelImportTM'){
   localStorage.removeItem(TM_CAPTURE_KEY);
@@ -1036,6 +1101,14 @@ function onChange(e){
  if(e.target.id==='devPosition'){state.devPosition=e.target.value;render();return;}
  if(e.target.id==='formationChoice'){state.formation=e.target.value;render();}if(e.target.id==='roleChoice'){state.position=e.target.value;state.compareA=null;state.compareB=null;render();}if(e.target.id==='compareA'||e.target.id==='compareB'){state[e.target.id]=e.target.value;render();}}
 function onSubmit(e){
+ if(e.target.dataset.directorId){
+  e.preventDefault();
+  const id=String(e.target.dataset.directorId);
+  if(!db.players.some(p=>String(p.id)===id))return;
+  const data=Object.fromEntries(new FormData(e.target).entries());
+  db.directorProfiles={...db.directorProfiles,[id]:data};
+  persist();render();notify('Dados do Diretor desportivo guardados.');return;
+ }
  if(e.target.id==='matchRatingEvidenceForm'){
   e.preventDefault();
   try{
