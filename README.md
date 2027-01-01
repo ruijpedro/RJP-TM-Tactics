@@ -1,3 +1,11 @@
+## V2.1.2 — Botão Pós-jogo sempre visível (01/01/2027)
+
+- **Importar TM** apresenta imediatamente três botões de grande dimensão: «Importar Pré-jogo», «Importar Pós-jogo» e «Importar Plantel». Em telemóveis os botões aparecem em linhas separadas, evitando que fiquem escondidos ou cortados.
+- «Importar Pós-jogo» inicia diretamente a captura do relatório de um jogo concluído através do navegador TM integrado; a seleção e confirmação das equipas, resultado, formação e estatísticas permanecem obrigatórias antes de guardar.
+- Permanecem acessíveis as áreas de Pré-jogo, Pós-jogo e Plantel para rever dados e utilizar o método alternativo de texto colado. Não é preciso entrar no separador Pós-jogo para conseguir abrir o respetivo botão de importação.
+- Não há alterações ao módulo Android nativo: é uma atualização de interface/WebApp compatível com OTA e mantém a mesma chave de armazenamento `rjp_tm_tactics_v1`, plantel, Diretor e histórico.
+- A captura efetiva do HTML autenticado continua dependente das funcionalidades disponíveis na APK nativa instalada. O teste com o utilizador permanece necessário; a existência do botão não constitui por si só prova de importação integral.
+
 ## V2.1.1 — Diagnóstico partilhável Pré/Pós-jogo e assinatura Android protegida (01/01/2027)
 
 - Em **Importar TM**, o aviso da última captura dispõe agora de **«Copiar diagnóstico técnico»**. O conteúdo é criado apenas quando o utilizador toca e inclui o estado da captura (aguardando/parcial/concluída/falhada), tipo, tamanho aproximado do texto e indicação de campos reconhecidos/em falta. Não inclui clubes, jogadores, resultados, URLs, parâmetros, identificadores, cookies nem texto original da página.
