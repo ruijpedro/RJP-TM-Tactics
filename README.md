@@ -1,3 +1,12 @@
+## V2.1.1 — Diagnóstico partilhável Pré/Pós-jogo e assinatura Android protegida (01/01/2027)
+
+- Em **Importar TM**, o aviso da última captura dispõe agora de **«Copiar diagnóstico técnico»**. O conteúdo é criado apenas quando o utilizador toca e inclui o estado da captura (aguardando/parcial/concluída/falhada), tipo, tamanho aproximado do texto e indicação de campos reconhecidos/em falta. Não inclui clubes, jogadores, resultados, URLs, parâmetros, identificadores, cookies nem texto original da página.
+- O relatório e o Preview continuam a exigir confirmação explícita; o diagnóstico ajuda a depurar o HTML real do TM sem publicar a sessão privada.
+- No workflow da APK, um segredo de assinatura persistente configurado mas inválido **interrompe a compilação**. O workflow deixa de o substituir silenciosamente por uma chave temporária.
+- Quando não existe chave original, a APK continua exclusivamente para testes. **Não instalar por cima nem desinstalar a app atual para a substituir.** Guia de verificação do fingerprint do certificado e migração segura em `docs/ANDROID_SIGNING_AND_TM_IMPORT.md`.
+- Não altera o identificador Android `pt.rjp.tmtactics`, a chave de dados `rjp_tm_tactics_v1`, nem as classificações, táticas, histórico de jogos, Diretor desportivo, dados de mercado ou painel Clube.
+- Estes testes não substituem a validação de uma captura efetiva no telemóvel. A nova função não declara concluída uma importação que esteja pendente ou incompleta.
+
 ## V2.1.0 — Clube, comparação tática e reconciliação do Diretor 2.0 (01/01/2027)
 
 - Esta versão parte do código de Pré-jogo/Pós-jogo 1.10.14, preserva a importação real e incorpora os módulos do Diretor desportivo já divulgados na OTA 2.0.0. Corrige a divergência histórica entre o ramo principal e a publicação 2.0.0.
