@@ -1,6 +1,11 @@
 name: Publicar OTA 2.1.0
 on:
   workflow_dispatch:
+  # Execução única na integração validada da versão 2.1.0.
+  push:
+    branches: [main]
+    paths:
+      - 'package.json'
 permissions:
   contents: write
 concurrency:
