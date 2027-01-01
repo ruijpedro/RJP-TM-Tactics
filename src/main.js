@@ -876,7 +876,7 @@ function beginTMMatchImport(type){
  }
  if(!['preview','post'].includes(type))return;
  if(type==='post'&&!state.nativeFocusedImport&&!window.confirm(
-  'A tua APK tem o navegador antigo. Para tentar importar o Pós-jogo:\\n\\n1. Abre o jogo concluído e o relatório final.\\n2. Toca em «⇩ Jogo» ou, na versão da tua imagem, «⇩ Ler antevisão».\\n3. Confirma a captura e regressa à RJP.\\n\\nSe falhar, regressa a Importar TM → Pós-jogo e usa «Colar texto copiado e analisar». Abrir o TM?'
+  'A tua APK tem o navegador antigo. Para tentar importar o Pós-jogo:\n\n1. Abre o jogo concluído e o relatório final.\n2. Toca em «⇩ Jogo» ou, na versão da tua imagem, «⇩ Ler antevisão».\n3. Confirma a captura e regressa à RJP.\n\nSe falhar, regressa a Importar TM → Pós-jogo e usa «Colar texto copiado e analisar». Abrir o TM?'
  ))return;
  try{localStorage.setItem(TM_CAPTURE_KEY,JSON.stringify({type,createdAt:Date.now()}));}
  catch{notify('Não foi possível iniciar a captura TM.',true);return;}
