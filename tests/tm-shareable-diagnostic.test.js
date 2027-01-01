@@ -34,6 +34,13 @@ test('versões ou campos maliciosos não são incluídos nos dados exportáveis'
  },{version:'2.1.1<script>alert(1)</script>'});
  assert.equal(r.appVersion,'desconhecida');
  assert.deepEqual(r.missingFields,[]);
- assert.deepEqual(r.extractedFields,['adversario','data','local']);
+ assert.deepEqual(r.extractedFields,[]);
  assert.doesNotMatch(JSON.stringify(r),/script|senha|token|abc/);
+});
+
+test('quando não há auditoria não presume que campos foram reconhecidos',()=>{
+ const n={type:'post',kind:'partial',source:{title:'Relatório TM',textLength:7000}};
+ const r=createTMShareableDiagnostic(n);
+ assert.deepEqual(r.extractedFields,[]);
+ assert.deepEqual(r.missingFields,[]);
 });
