@@ -828,7 +828,8 @@ async function consumeNativeImport(){
    pending=pendingTMIntent(localStorage.getItem(TM_CAPTURE_KEY));
    localStorage.removeItem(TM_CAPTURE_KEY);
    payload=JSON.parse(result.json);
-   const route=routeTMCapture(payload,{...pending,club:db.club});
+   if(pending)pending.club=db.club;
+   const route=routeTMCapture(payload,pending||{});
    const source=importedSourceSummary(payload);
    if(route==='market'){
     state.importNotice=null;
