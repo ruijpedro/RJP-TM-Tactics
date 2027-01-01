@@ -1,4 +1,4 @@
-name: Publicar OTA 2.1.2
+name: Publicar OTA 2.1.3
 on:
   workflow_dispatch:
 permissions:
@@ -19,16 +19,16 @@ jobs:
         with:
           node-version: '22'
       - name: Confirmar versão pretendida
-        run: node -e "if(require('./package.json').version !== '2.1.2') process.exit(1)"
+        run: node -e "if(require('./package.json').version !== '2.1.3') process.exit(1)"
       - run: npm install
       - run: npm test
       - name: Build OTA
         env:
-          VITE_APP_VERSION: '2.1.2'
+          VITE_APP_VERSION: '2.1.3'
         run: |
           npm run build
           test -f dist/index.html
-          (cd dist && zip -qr ../tm-ota-2.1.2.zip .)
+          (cd dist && zip -qr ../tm-ota-2.1.3.zip .)
       - name: Publish verified bundle and manifest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -36,13 +36,13 @@ jobs:
         run: |
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
-          tag=ota-2.1.2
-          asset=tm-ota-2.1.2.zip
+          tag=ota-2.1.3
+          asset=tm-ota-2.1.3.zip
           checksum=$(sha256sum "$asset" | cut -d' ' -f1)
-          gh release create "$tag" "$asset" --repo "$repo" --target main --title "RJP TM Tactics OTA 2.1.2" --notes "Correção visual: três botões sempre visíveis em Importar TM, incluindo importar Pós-jogo por captura do relatório; dados e Diretor preservados."
+          gh release create "$tag" "$asset" --repo "$repo" --target main --title "RJP TM Tactics OTA 2.1.3" --notes "Compatibilidade Pós-jogo com navegador Android antigo, captura de texto e alternativa de importação por área de transferência, sem reinstalar a APK."
           url="https://github.com/$repo/releases/download/$tag/$asset"
           curl -fLsS --retry 3 "$url" -o /tmp/verified.zip
           echo "$checksum  /tmp/verified.zip" | sha256sum -c -
-          jq -n --arg url "$url" --arg checksum "$checksum" '{appId:"pt.rjp.tmtactics",version:"2.1.2",url:$url,checksum:$checksum}' > /tmp/manifest.json
+          jq -n --arg url "$url" --arg checksum "$checksum" '{appId:"pt.rjp.tmtactics",version:"2.1.3",url:$url,checksum:$checksum}' > /tmp/manifest.json
           sha=$(gh api "repos/$repo/contents/ota/manifest.json?ref=main" --jq .sha)
-          gh api --method PUT "repos/$repo/contents/ota/manifest.json" -f branch=main -f message="Publicar OTA 2.1.2" -f sha="$sha" -f content="$(base64 -w0 /tmp/manifest.json)"
+          gh api --method PUT "repos/$repo/contents/ota/manifest.json" -f branch=main -f message="Publicar OTA 2.1.3" -f sha="$sha" -f content="$(base64 -w0 /tmp/manifest.json)"
