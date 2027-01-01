@@ -668,6 +668,7 @@ function renderPreviewPanel(){
  <textarea id="previewPaste" rows="3" placeholder="Cola o texto visível do Preview do Trophy Manager..."></textarea>
  <button class="btn" data-action="parsePreviewText">Analisar texto colado</button>
  ${p?`<div class="preview-read"><h3>Informação capturada — por confirmar</h3>
+ ${p.loading?'<p role="status"><b>O jogo ainda estava a carregar.</b> Volta a abrir o pré-jogo e espera até aparecer a data da partida antes de tocar em «Ler antevisão».</p>':''}
  <p><b>Origem:</b> ${safe(p.title||'Página TM')} · <b>Identificação:</b> ${safe(p.confidence)}</p>
  ${p.indicators?.length?`<p><b>Referências encontradas:</b> ${p.indicators.map(x=>safe(x)).join(' • ')}</p>`:''}
  <form id="previewConfirmForm"><div class="form-grid"><label>Adversário<input name="name" maxlength="110" required value="${safe(p.opponent)}" placeholder="Confirma o nome no TM" /></label>

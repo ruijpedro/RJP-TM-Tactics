@@ -4,7 +4,7 @@ export function fixtures(text,club){
  const rows=String(text||'').slice(0,25000).split(/\r?\n/).map(s=>s.trim()).filter(Boolean).slice(0,200);
  const matches=new Map();
  for(let i=0;i<rows.length;i++){
-  let line=rows[i];
+  let line=rows[i].replace(/^Match\s*\*\s*(.+?)\s*\*\s*Trophy\s*Manager\.com\s*$/i,'$1');
   if(line.length>180)continue;
   if(/^(?:vs?\.?|versus|x|×|[-–—])$/i.test(rows[i+1])&&rows[i+2])
    line+=' '+rows[i+1]+' '+rows[i+2];

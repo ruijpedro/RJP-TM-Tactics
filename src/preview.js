@@ -13,7 +13,16 @@ export function parsePreviewCapture(source,club=''){
  if(block===null||loginPage(raw)||reportHeading(raw))throw Error('Cola apenas a antevisão, sem dados de sessão, relatórios ou marcadores.');
  const text=block.trim();
  const lines=text.split('\n').map(s=>s.trim()).filter(Boolean);
- const yours=String(source.club||club||'').trim();
+ const loading=/^(?:a carregar o jogo|loading (?:the )?match)[.…\s]*$/im.test(raw);
+ let yours=String(source.club||club||'').trim();
+ // A primeira linha sob o título da partida pode identificar o clube da conta.
+ // Só usar se o cabeçalho da conta estiver presente e o nome coincidir com uma equipa.
+ if(!yours&&/^Match\s*\*.+\*\s*Trophy\s*Manager\.com$/i.test(lines[0])&&
+    lines.slice(2,7).some(x=>/^ÉPOCA\s+\d+$/i.test(x))&&
+    lines.slice(2,8).some(x=>/^SEDE\s*CLUBE\s*FINANÇAS/i.test(x))){
+  const candidate=lines.find(x=>x!==lines[0]);
+  if(candidate&&fixtures(lines[0],candidate)[0]?.opponent)yours=candidate;
+ }
  const games=fixtures(text,yours);
  const unique=games.length===1?games[0]:null;
  let opponent=unique?.opponent||'',venue=unique?.venue||'';
@@ -31,7 +40,7 @@ export function parsePreviewCapture(source,club=''){
  if(dateIso)date=`${dateIso[1]}-${dateIso[2]}-${dateIso[3]}`;
  else if(dateEu)date=`${dateEu[3]}-${dateEu[2].padStart(2,'0')}-${dateEu[1].padStart(2,'0')}`;
  if(date){const d=new Date(date+'T12:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==date)date='';}
- if(games.length>1)date='';
+ if(loading||games.length>1)date='';
  const indicators=[];
  for(const line of lines){
   if(indicators.length>=6)break;
@@ -39,5 +48,5 @@ export function parsePreviewCapture(source,club=''){
    if(!indicators.includes(line))indicators.push(line);
   }
  }
- return {title,url,club:yours,opponent,date,venue,confidence,reason,indicators,excerpt:lines.slice(0,28).join('\n').slice(0,3500),capturedAt:new Date().toISOString()};
+ return {title,url,loading,club:yours,opponent,date,venue,confidence,reason,indicators,excerpt:lines.slice(0,28).join('\n').slice(0,3500),capturedAt:new Date().toISOString()};
 }
