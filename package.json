@@ -1,6 +1,6 @@
 {
   "name": "rjp-tm-tactics",
-  "version": "2.1.4",
+  "version": "2.1.5",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
     "test": "node --test tests/*.test.js",
-    "test:preview": "node --test tests/preview.test.js tests/tm-capture-route.test.js tests/tm-214.test.js tests/tm-shareable-diagnostic.test.js",
+    "test:preview": "node --test tests/preview.test.js tests/tm-capture-route.test.js tests/tm-214.test.js tests/tm-215.test.js tests/tm-shareable-diagnostic.test.js",
     "android:sync": "npm run build && npx cap sync android",
     "android:open": "npx cap open android",
     "android:prepare": "node scripts/prepare-android.mjs"

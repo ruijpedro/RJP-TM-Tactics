@@ -21,4 +21,41 @@ export function fixtures(text,club){
 }
 export const reportHeading=s=>/relat[oó]rio do jogo|match report|game report|informe del partido|rapport du match|spielbericht|resoconto della partita/i.test(s);
 export const loginPage=s=>/^(?:login|sign in|iniciar sess[aã]o|entrar|password|palavra-passe|contrase[nñ]a)\s*[:/]?/im.test(s);
-export const scorePage=s=>/^\s*(?:\d{1,2}\s*[-–]\s*\d{1,2}|live|ao vivo|em direto|full time|finalizado)\s*$|[^\d-]\s+\d{1,2}\s*[-–]\s*\d{1,2}\s+[^\d-]/im.test(s);
+
+// Só o bloco do jogo em análise pode fornecer a data e as equipas.
+const history=/^(?:[úu]ltimos(?:\s+\d+)?\s+(?:jogos|resultados|confrontos)|hist[oó]rico(?: de confrontos)?|confrontos diretos|resultados anteriores|last(?:\s+\d+)?\s+(?:matches|games|results)|recent results|head[ -]to[ -]head|h2h|previous meetings|forma recente)\b/i;
+const restart=/^(?:pr[oó]ximo jogo|antevis[aã]o|next match|match preview|preview|pr[eé]-jogo)\b/i;
+const active=/^(?:live|ao vivo|em direto|em curso|intervalo|half time|full[ -]time|finalizado|terminado|jogo terminado|fim do jogo|ft|ht)\b|^\d{1,3}\s*['’′](?:\s|$)/im;
+const score=/\b(\d{1,2})\s*[-–—]\s*(\d{1,2})\b/g;
+function futureDay(s,now){
+ const dates=[...s.matchAll(/\b(?:(20\d\d)-(\d\d)-(\d\d)|(\d{1,2})[./-](\d{1,2})[./-](20\d\d))\b/g)];
+ if(dates.length!==1)return false;
+ const [,y,m,d,dd,mm,yy]=dates[0];
+ const iso=[y||yy,(m||mm).padStart(2,'0'),(d||dd).padStart(2,'0')].join('-');
+ const t=Date.parse(iso+'T00:00:00Z');
+ return t>now&&new Date(t).toISOString().slice(0,10)===iso;
+}
+export function previewBlock(raw,now=Date.now()){
+ const rows=String(raw||'').split(/\r?\n/).map(x=>x.trim());
+ let skip=false;
+ const keep=[];
+ for(const line of rows){
+  if(history.test(line)){skip=true;continue;}
+  if(restart.test(line))skip=false;
+  if(!skip)keep.push(line);
+ }
+ const block=keep.join('\n');
+ if(active.test(block))return null;
+ const masked=block.replace(/\b(?:20\d\d-\d\d-\d\d|\d{1,2}[./-]\d{1,2}[./-]20\d\d|\d(?:\s*-\s*\d){2,4})\b/g,x=>' '.repeat(x.length));
+ const scores=[...masked.matchAll(score)];
+ if(!scores.length)return block;
+ if(scores.length!==1||!futureDay(block,now))return null;
+ const [token,h,a]=scores[0];
+ if(+h||+a)return null;
+ // Um 0-0 futuro pode ser o separador entre os nomes das equipas.
+ const i=scores[0].index;
+ const normalized=block.slice(0,i)+' vs '+block.slice(i+token.length);
+ return fixtures(normalized,'').length===1?normalized:null;
+}
+
+export const scorePage=s=>previewBlock(s)===null;

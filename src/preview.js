@@ -1,4 +1,4 @@
-import {fixtures,loginPage,reportHeading,scorePage} from './tm-fixture.js';
+import {fixtures,loginPage,reportHeading,previewBlock} from './tm-fixture.js';
 /** Captura local de texto da página TM, sem contacto de rede nem execução de ações no jogo.
  * A identificação do adversário é PROVISÓRIA e exige confirmação humana. */
 const clampText=(v,n)=>String(v??'').replace(/\r/g,'').replace(/\u0000/g,'').slice(0,n);
@@ -7,12 +7,14 @@ export function parsePreviewCapture(source,club=''){
  if(!source||typeof source!=='object')throw new Error('A página importada é inválida.');
  const url=clampText(source.url,500);
  if(url && !/^https:\/\/(www\.)?trophymanager\.com(?:\/|$)/i.test(url))throw new Error('Apenas são aceites capturas do Trophy Manager.');
- const title=clampText(source.title,200),text=clampText(source.text,25000);
- if(!text.trim() && !title.trim())throw new Error('Esta página não contém texto legível. Abre a antevisão do jogo no TM.');
- if(!url&&(loginPage(text)||reportHeading(text)||scorePage(text)))throw Error('Cola apenas a antevisão, sem dados de sessão, relatórios ou marcadores.');
- const lines=[title,...text.split('\n')].map(s=>s.trim()).filter(Boolean);
+ const title=clampText(source.title,200),raw=clampText(source.text,25000);
+ if(!raw.trim() && !title.trim())throw new Error('Esta página não contém texto legível. Abre a antevisão do jogo no TM.');
+ const block=previewBlock([title,raw].join('\n'));
+ if(block===null||loginPage(raw)||reportHeading(raw))throw Error('Cola apenas a antevisão, sem dados de sessão, relatórios ou marcadores.');
+ const text=block.trim();
+ const lines=text.split('\n').map(s=>s.trim()).filter(Boolean);
  const yours=String(source.club||club||'').trim();
- const games=fixtures([title,text].join('\n'),yours);
+ const games=fixtures(text,yours);
  const unique=games.length===1?games[0]:null;
  let opponent=unique?.opponent||'',venue=unique?.venue||'';
  let confidence=opponent?'provável':'não identificado';

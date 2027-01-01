@@ -863,7 +863,7 @@ async function consumeNativeImport(){
    if(payload?.kind==='marketPlayer'||pending?.matchId){
     notify('Falha na leitura do TM: '+e.message,true);
    }else{
-    const reviewText=type==='preview'&&['varios-jogos','antevisao-nao-identificada'].includes(e.code)?String(payload?.text||'').slice(0,25000):'';
+    const reviewText=type==='preview'&&['varios-jogos','antevisao-nao-identificada','marcador-detetado'].includes(e.code)?String(payload?.text||'').slice(0,25000):'';
     state.importNotice={kind:'failed',type,reason:e.code,reviewText,message:(String(e.message||'Erro na captura.').slice(0,260)+(type==='post'&&!state.nativeFocusedImport?' Na APK antiga, podes copiar o relatório e usar «Colar texto copiado e analisar» em Pós-jogo.':'')),source:importedSourceSummary(payload)};
     state.tab='importar';state.importStage=type;render();
     notify('Importação TM não concluída. Consulta o diagnóstico no separador Importar TM.',true);

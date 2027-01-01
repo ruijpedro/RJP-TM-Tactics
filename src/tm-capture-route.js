@@ -8,7 +8,7 @@ const official=url=>/^https:\/\/(?:www\.)?trophymanager\.com(?:\/|$)/i.test(Stri
 export const isFinalTMReport=text=>
  /relat[oó]rio do jogo|match report|game report/i.test(String(text||'')) &&
  /relat[oó]rio dos jogadores|player report|player ratings/i.test(String(text||''));
-import {fixtures,reportHeading,loginPage,scorePage} from './tm-fixture.js';
+import {fixtures,reportHeading,loginPage,previewBlock} from './tm-fixture.js';
 const reject=(code,message)=>{throw Object.assign(new Error(message),{code});};
 export const previewEvidence=text=>
  /\b(?:preview|antevis[aã]o|pr[eé][ -]jogo|pr[oó]ximo\s+(?:jogo|advers[aá]rio|partido|rival)|next\s+(?:match|opponent)|calend[aá]rio|schedule|fixtures?|previa|avant-match|prochain\s+(?:match|adversaire)|vorschau|nächste[r]?\s+(?:spiel|gegner)|anteprima|prossimo\s+(?:avversario|incontro))\b/i.test(String(text||''));
@@ -24,11 +24,12 @@ export function routeTMCapture(payload,{type='',matchId='',club=''}={}){
   return 'post';
  }
  if(report&&required!=='preview')return 'post';
- const page=[payload.title,payload.text].join('\n').trim();
- if(!page)reject('pagina-vazia','A página está vazia. Espera que o jogo carregue.');
- if(loginPage(page))reject('pagina-login','A página de início de sessão não contém uma antevisão identificável. Entra no TM e abre o jogo.');
- if(report||reportHeading(page))reject('pagina-pos-jogo','Estás num relatório pós-jogo. Escolhe Importar Pós-jogo para este jogo.');
- if(scorePage(page))reject('marcador-detetado','Detetei um marcador. Abre a antevisão de um jogo por disputar.');
+ const raw=[payload.title,payload.text].join('\n').trim();
+ if(!raw)reject('pagina-vazia','A página está vazia. Espera que o jogo carregue.');
+ if(loginPage(raw))reject('pagina-login','A página de início de sessão não contém uma antevisão identificável. Entra no TM e abre o jogo.');
+ if(report||reportHeading(raw))reject('pagina-pos-jogo','Estás num relatório pós-jogo. Escolhe Importar Pós-jogo para este jogo.');
+ const page=previewBlock(raw);
+ if(page===null)reject('marcador-detetado','Não consegui separar o marcador da antevisão. Revê o texto e mantém apenas o próximo jogo.');
  if(previewEvidence(page))return 'preview';
  const games=fixtures(page,payload.club||club);
  const matchPage=/^https:\/\/(?:www\.)?trophymanager\.com\/matches\/\d+(?:[/?#]|$)/i.test(payload.url);
