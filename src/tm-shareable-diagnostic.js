@@ -7,6 +7,7 @@ const TYPES=new Set(['preview','post']);
 const STATES=new Set(['awaiting','ready','partial','failed']);
 const FIELDS={preview:['adversario','data','local'],post:['resultado','equipas','data','local']};
 const ISSUE={awaiting:'aguarda-captura',ready:'revisao-humana',partial:'campos-incompletos',failed:'captura-rejeitada'};
+const reasons=new Set(['origem-invalida','relatorio-incompleto','pagina-vazia','pagina-login','pagina-pos-jogo','marcador-detetado','varios-jogos','antevisao-nao-identificada']);
 const safeVersion=v=>/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(String(v||''))?String(v):'desconhecida';
 export function createTMShareableDiagnostic(notice,{version='',focusedImport=false}={}){
  if(!notice||!TYPES.has(notice.type)||!STATES.has(notice.kind))
@@ -22,8 +23,8 @@ export function createTMShareableDiagnostic(notice,{version='',focusedImport=fal
  return {
   schema:'rjp-tm-import-diagnostico-v1',
   appVersion:safeVersion(version),
-  type,state:notice.kind,issue:ISSUE[notice.kind],
-  input:focusedImport?'botao-nativo-especifico':'botao-compatibilidade',
+  type,state:notice.kind,issue:notice.kind==='failed'&&reasons.has(notice.reason)?notice.reason:ISSUE[notice.kind],
+  input:notice.manual?'texto-manual':focusedImport?'botao-nativo-especifico':'botao-compatibilidade',
   received:Boolean(notice.source?.path||notice.source?.title||size>0),
   textSize,
   extractedFields:notice.kind==='ready'||notice.kind==='partial'?detected:[],

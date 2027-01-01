@@ -8,26 +8,31 @@ const official=url=>/^https:\/\/(?:www\.)?trophymanager\.com(?:\/|$)/i.test(Stri
 export const isFinalTMReport=text=>
  /relat[oó]rio do jogo|match report|game report/i.test(String(text||'')) &&
  /relat[oó]rio dos jogadores|player report|player ratings/i.test(String(text||''));
+import {fixtures,reportHeading,loginPage,scorePage} from './tm-fixture.js';
+const reject=(code,message)=>{throw Object.assign(new Error(message),{code});};
 export const previewEvidence=text=>
- /preview|antevis[aã]o|pr[oó]ximo\s+(?:jogo|advers[aá]rio)|next\s+(?:match|opponent)|calend[aá]rio|schedule|fixture/i.test(String(text||''));
-export function routeTMCapture(payload,{type='',matchId=''}={}){
+ /\b(?:preview|antevis[aã]o|pr[eé][ -]jogo|pr[oó]ximo\s+(?:jogo|advers[aá]rio|partido|rival)|next\s+(?:match|opponent)|calend[aá]rio|schedule|fixtures?|previa|avant-match|prochain\s+(?:match|adversaire)|vorschau|nächste[r]?\s+(?:spiel|gegner)|anteprima|prossimo\s+(?:avversario|incontro))\b/i.test(String(text||''));
+export function routeTMCapture(payload,{type='',matchId='',club=''}={}){
  if(!payload||typeof payload!=='object'||!official(payload.url))
-  throw Error('A captura tem de vir de uma página oficial do Trophy Manager.');
+  reject('origem-invalida','A captura tem de vir de uma página oficial do Trophy Manager.');
  if(payload.kind==='marketPlayer')return 'market';
  if(matchId)return 'lineup';
  const report=isFinalTMReport(payload.text);
  const required=type||payload.captureType||'';
  if(required==='post'){
-  if(!report)throw Error('Esta página não é um relatório final. Abre o jogo concluído → Relatório do Jogo e volta a importar.');
+  if(!report)reject('relatorio-incompleto','Esta página não é um relatório final. Abre o jogo concluído → Relatório do Jogo e volta a importar.');
   return 'post';
  }
- if(required==='preview'){
-  if(report)throw Error('Estás num relatório pós-jogo. Escolhe Importar Pós-jogo para este jogo.');
-  if(!previewEvidence((payload.title||'')+'\n'+(payload.text||'')))
-   throw Error('Esta página não apresenta uma antevisão identificável. Abre o calendário e o Preview do próximo jogo.');
-  return 'preview';
- }
- if(report)return 'post';
- if(previewEvidence((payload.title||'')+'\n'+(payload.text||'')))return 'preview';
- throw Error('Página não identificada. Abre o Preview ou o Relatório final e usa o respetivo botão de importação.');
+ if(report&&required!=='preview')return 'post';
+ const page=[payload.title,payload.text].join('\n').trim();
+ if(!page)reject('pagina-vazia','A página está vazia. Espera que o jogo carregue.');
+ if(loginPage(page))reject('pagina-login','A página de início de sessão não contém uma antevisão identificável. Entra no TM e abre o jogo.');
+ if(report||reportHeading(page))reject('pagina-pos-jogo','Estás num relatório pós-jogo. Escolhe Importar Pós-jogo para este jogo.');
+ if(scorePage(page))reject('marcador-detetado','Detetei um marcador. Abre a antevisão de um jogo por disputar.');
+ if(previewEvidence(page))return 'preview';
+ const games=fixtures(page,payload.club||club);
+ const matchPage=/^https:\/\/(?:www\.)?trophymanager\.com\/matches\/\d+(?:[/?#]|$)/i.test(payload.url);
+ if(games.length===1&&(games[0].opponent||matchPage||/\b(?:20\d\d-\d\d-\d\d|\d{1,2}[./-]\d{1,2}[./-]20\d\d)\b/.test(page)))return 'preview';
+ if(games.length>1)reject('varios-jogos','Há vários jogos na captura. Abre apenas o próximo jogo.');
+ reject('antevisao-nao-identificada','Esta página não apresenta uma antevisão identificável. Abre o jogo no calendário ou revê o texto capturado.');
 }

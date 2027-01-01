@@ -469,6 +469,10 @@ function renderImportNotice(){
  return `<section class="tm-import-notice ${n.kind==='failed'?'tm-import-failed':''}" role="status" aria-live="polite">
   <strong>${safe(heading)}</strong><p>${safe(n.message)}</p>
   ${source.title||source.path?`<p class="tiny">Página: ${safe(source.title||'Trophy Manager')} ${source.path?'· '+safe(source.path):''} · ${source.textLength||0} caracteres legíveis</p>`:''}
+  ${n.reviewText?`<details><summary>Ver texto recebido e rever manualmente</summary>
+   <p>Seleciona apenas as linhas do próximo jogo. Este texto fica no dispositivo e não entra no diagnóstico.</p>
+   <textarea id="tmReviewText" rows="8" aria-label="Texto recebido do TM">${safe(n.reviewText)}</textarea>
+   <button class="btn" type="button" data-action="reviewTMCapture">Analisar linhas revistas</button></details>`:''}
   <div class="row-buttons">
    ${n.kind==='failed'?`<button class="btn" type="button" data-action="retryImportTM" data-stage="${n.type}">Tentar novamente</button>`:''}
    ${n.kind==='awaiting'?`<button class="btn" type="button" data-action="cancelImportTM">Cancelar captura</button>`:''}
@@ -655,7 +659,7 @@ ${[['scoutDevelopment','Desenvolvimento',[['','Desconhecido'],['early','Inicial'
 /** Observador: apenas dados fornecidos pelo treinador, sem recolha automática de perfis privados. */
 function optionsHtml(values,current){return values.map(v=>`<option value="${safe(v)}" ${v===current?'selected':''}>${safe(v)}</option>`).join('');}
 function renderPreviewPanel(){
- const p=db.preview;
+ const p=state.importNotice?.type==='preview'&&['failed','awaiting'].includes(state.importNotice.kind)?null:db.preview;
  return `<section class="panel"><h2>📅 Calendário / Preview do próximo jogo</h2>
  <p>Abre o próximo jogo no navegador integrado. Quando estiveres na página <b>Preview</b>, toca em «⇩ Importar Pré-jogo» (ou «⇩ Preview» numa APK antiga). A leitura regressa à RJP para confirmares o adversário.</p>
  <button class="btn primary full" data-action="importTMPreview">⇩ Importar Pré-jogo do TM</button>
@@ -824,7 +828,7 @@ async function consumeNativeImport(){
    pending=pendingTMIntent(localStorage.getItem(TM_CAPTURE_KEY));
    localStorage.removeItem(TM_CAPTURE_KEY);
    payload=JSON.parse(result.json);
-   const route=routeTMCapture(payload,pending||{});
+   const route=routeTMCapture(payload,{...pending,club:db.club});
    const source=importedSourceSummary(payload);
    if(route==='market'){
     state.importNotice=null;
@@ -858,7 +862,8 @@ async function consumeNativeImport(){
    if(payload?.kind==='marketPlayer'||pending?.matchId){
     notify('Falha na leitura do TM: '+e.message,true);
    }else{
-    state.importNotice={kind:'failed',type,message:(String(e.message||'Erro na captura.').slice(0,260)+(type==='post'&&!state.nativeFocusedImport?' Na APK antiga, podes copiar o relatório e usar «Colar texto copiado e analisar» em Pós-jogo.':'')),source:importedSourceSummary(payload)};
+    const reviewText=type==='preview'&&['varios-jogos','antevisao-nao-identificada'].includes(e.code)?String(payload?.text||'').slice(0,25000):'';
+    state.importNotice={kind:'failed',type,reason:e.code,reviewText,message:(String(e.message||'Erro na captura.').slice(0,260)+(type==='post'&&!state.nativeFocusedImport?' Na APK antiga, podes copiar o relatório e usar «Colar texto copiado e analisar» em Pós-jogo.':'')),source:importedSourceSummary(payload)};
     state.tab='importar';state.importStage=type;render();
     notify('Importação TM não concluída. Consulta o diagnóstico no separador Importar TM.',true);
    }
@@ -1108,9 +1113,17 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
   db.rivalRoster=state.rivalCandidate.players;state.rivalCandidate=null;persist();render();notify('Plantel rival guardado. Previsão atualizada.');return;
  }
  if(action==='clearRival'){if(!confirm('Apagar jogadores do adversário guardados localmente?'))return;db.rivalRoster=[];persist();render();return;}
- if(action==='parsePreviewText'){
-  try{db.preview=parsePreviewCapture({title:'Texto copiado do TM',text:$('previewPaste')?.value||''},db.club);state.tab='importar';state.importStage='preview';persist();render();notify('Texto analisado. Confirma o próximo adversário.');}
-  catch(err){notify(err.message,true);}return;
+ if(action==='parsePreviewText'||action==='reviewTMCapture'){
+  try{
+   const text=($(action==='reviewTMCapture'?'tmReviewText':'previewPaste')?.value||'').trim();
+   if(!text)throw Error('Indica o texto da antevisão.');
+   const payload={title:'Texto revisto manualmente',text};
+   const parsed=parsePreviewCapture(payload,db.club);
+   const audit=inspectTMExtraction('preview',parsed);
+   db.preview=parsed;
+   state.importNotice={type:'preview',kind:audit.complete?'ready':'partial',manual:true,message:'Texto manual, origem não verificada. '+audit.message,missing:audit.missing,source:importedSourceSummary(payload)};
+   state.tab='importar';state.importStage='preview';persist();render();notify('Texto analisado. Confirma o próximo adversário.');
+  }catch(err){notify(err.message,true);}return;
  }
  if(action==='inspectSuggestion'||action==='compareFromDetail'){
   const p=el.dataset.playerid;
@@ -1313,7 +1326,7 @@ function onSubmit(e){
   db.opponent.venue=v.venue==='fora'?'fora':'casa';
   const note=String(v.notes||'').trim();if(note)db.opponent.notes=note.slice(0,350);
   db.opponent.previewEvidence={title:db.preview?.title||'',indicators:(db.preview?.indicators||[]).slice(0,6),capturedAt:db.preview?.capturedAt||'',source:db.preview?.url||''};
-  db.preview=null;persist();render();notify('Próximo adversário confirmado. Plano pré-jogo atualizado.');return;
+  db.preview=null;state.importNotice=null;persist();render();notify('Próximo adversário confirmado. Plano pré-jogo atualizado.');return;
  }
  if(e.target.id==='opponentGameForm'){
   e.preventDefault();try{
