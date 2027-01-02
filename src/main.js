@@ -1,3 +1,4 @@
+import {profiles,profileFields,saveProfile,central,deadBalls} from './matchups.js';
 import {flankReport,rivals} from './duels.js';
 import {coach} from './coach.js';
 import {percent,reviewFitness,planFitness} from './fitness-review.js';
@@ -415,18 +416,69 @@ function reportPlayers(r){
  }).join('')||'<p>Sem notas associadas com segurança. Confirma o plantel e o texto importado.</p>'}`;
 }
 
+function profileGuide(op,list,edit,pool){
+ const pending=list.filter(x=>x.missing.length&&!x.later);
+ const item=pending[0];
+ const open='<button type="button" class="btn primary" data-action="openTMRival">Abrir TM para ver o perfil</button>';
+ if(state.rivalCandidate)return '<p>Confirma o plantel capturado na secção «Previsão do onze adversário» abaixo.</p>';
+ const club=!pool.length&&db.profileSkip!==op.name;
+ const request=club?`<p>Abre o perfil de <b>${safe(op.name)}</b> no TM e consulta o plantel. Se aparecer «Plantel rival», importa-o para preencher os atributos disponíveis.</p>
+ ${open}<button type="button" class="btn" data-action="skipClub">Continuar sem plantel</button>`:'';
+ if(!list.length)return request||(!pool.length?open:'');
+ const missing=item?.missing.map(k=>k==='position'?'posição e lado':LABELS[k]).join(', ');
+ const next=item?`<p><b>Consulta ${safe(item.player.name)}</b> · falta confirmar ${safe(missing)}. ${item.role==='A'?'Ajuda a escolher a marcação dos centrais.':item.role==='D'?'Ajuda a encontrar espaço para os teus avançados.':'Ajuda a avaliar a cobertura no meio-campo e nas alas.'}</p>`:'';
+ if(!edit)return `${request}${next}${item?'<button class="btn" data-tab="adversario">Registar perfil</button>':''}`;
+ const fields=x=>[...new Set(x.options.flatMap(profileFields))];
+ return `<section><h3>Perfis do adversário</h3>${request}
+ <small>${list.filter(x=>!x.missing.length).length} de ${list.length} jogadores de campo com dados suficientes · ${pending.length} pendentes</small>
+ ${next}${item&&!club?open:''}
+ <p class="tiny">No TM, procura o clube e abre o jogador. Regressa aqui para confirmar o lado e os valores visíveis. Deixa em branco os desconhecidos.</p>
+ ${[...list].sort((a,b)=>Number(b===item)-Number(a===item)).map(x=>`<details ${x===item?'open':''}><summary>${safe(x.player.name)} · ${x.later?'adiado':x.missing.length?'por completar':'revisto'}</summary>
+ <form class="rivalProfile" data-key="${safe(x.key)}"><label>Posição do adversário<select name="position"><option value="">Escolher</option>${x.options.map(pos=>`<option value="${pos}" ${pos===x.position?'selected':''}>${safe(POSITION_NAMES[pos])}</option>`).join('')}</select></label>
+ <div class="form-grid">${fields(x).map(k=>`<label>${safe(LABELS[k])}<input type="number" min="1" max="20" inputmode="numeric" name="${k}" placeholder="1–20" value="${safe(x.player[k]||'')}"></label>`).join('')}</div>
+ <button class="btn primary" type="submit">Guardar perfil</button><button type="button" class="btn" data-action="skipProfile" data-key="${safe(x.key)}">Ver mais tarde</button></form></details>`).join('')}</section>`;
+}
+function centralPanel(selection,opponents,rows){
+ const duels=central(selection,opponents,rows,db.matchHistory,db.players);
+ const {taker,targets}=deadBalls(selection);
+ return `<h3>Duelos no centro</h3>
+ ${duels.map(x=>`<p><b>${x.attacking?'Oportunidade':'Atenção'} · ${safe(x.slot.player.name)} contra ${safe(x.rival.player.name)}</b><br>
+ ${safe(LABELS[x.k])} ${x.slot.player[x.k]}/20 contra ${safe(LABELS[x.q].toLowerCase())} ${x.rival.player[x.q]}/20. ${safe(x.tip)}</p>
+ <small>${safe(x.rival.source)} · hipótese de confronto</small>
+ ${x.swap?`<p>Experimenta ${safe(x.swap.name)} no lugar de ${safe(x.slot.player.name)} · ${safe(LABELS[x.k])} ${x.swap[x.k]}/20 e condição ${x.swap.condition}%.</p>
+ <button class="btn" data-action="compareLowForm" data-playerid="${safe(x.slot.player.id)}" data-candidateid="${safe(x.swap.id)}" data-position="${safe(x.slot.position)}">Comparar os dois</button>`:''}`).join('')||'<p>Sem diferença de 3 pontos identificada nos duelos disponíveis. Dados em falta ficam fora da análise.</p>'}
+ <h3>Bolas paradas · onze proposto</h3>
+ <p>${taker?'Executante · '+safe(taker.name)+' ('+taker.set+'/20)':'Sem dados de execução'}</p>
+ <p>${targets.length?'Alvos para cabecear · '+targets.map(p=>safe(p.name)+' ('+p.hea+'/20)').join(' e '):'Sem dados de cabeceamento'}</p>`;
+}
+function updateRivalProfile(key,data){
+ const e=linkedPreview(db.opponent);
+ if(!e)return;
+ const list=profiles(e,db.rivalTeam===db.opponent.name?db.rivalRoster:[]);
+ try{
+  saveProfile(e,list.find(x=>x.key===key),data);
+  db.profileSkip=db.opponent.name;
+  persist();render();
+  document.querySelector('.rivalProfile')?.closest('section')?.scrollIntoView({block:'center'});
+  notify(data.later?'Perfil adiado.':'Perfil guardado. Duelos atualizados.');
+ }catch(err){notify(err.message,true);}
+}
+
 function duelPanel(selection,rival,edit=false){
  const op=db.opponent;
- if(!op.name||db.demo)return '';
+ if(db.demo)return '';
+ if(!op.name)return selection?'<section class="panel"><h2>Preparar o próximo jogo</h2><button class="btn" data-action="openImportPreview">Importar</button>'+centralPanel(selection,[],[])+'</section>':'';
+
  const manual=op.flanks?.date===op.date&&op.flanks?.name===op.name?op.flanks:{};
  const pool=db.rivalTeam===op.name?db.rivalRoster:[];
  const preview=linkedPreview(op);
  let probable=rival?.probable;
  if(pool.length&&!preview&&!rival)probable=predictRival(pool,op.matches,db.formations,{maxForeigners:db.maxForeigners,clubCountry:db.rivalCountry}).probable;
- const opponents=rivals(pool,preview,pool.length?probable:null);
+ const list=profiles(preview,pool);
+ const opponents=list.length?list.filter(x=>x.position):rivals(pool,preview,pool.length?probable:null);
  const rows=flankReport(selection,opponents,manual,db.matchHistory,db.players);
  const label=k=>k==='L'?'esquerda':'direita';
- return `<section class="panel"><h2>Duelos nas alas · ${safe(op.name)}</h2>
+ return `<section class="panel">${profileGuide(op,list,edit,pool)}<h2>Duelos nas alas · ${safe(op.name)}</h2>
  <p class="tiny">Formação RJP · ${safe(selection?.name||'sem onze elegível')}. Uma diferença de 3 pontos em 20 sinaliza um possível desequilíbrio. Os lados são estimados até confirmação.</p>
  ${rows.map(r=>{
  const a=r.slot?.player,b=r.threat?.player,c=r.swap?.p;
@@ -439,6 +491,7 @@ function duelPanel(selection,rival,edit=false){
  <button class="btn" data-action="compareLowForm" data-playerid="${safe(a.id)}" data-candidateid="${safe(c.id)}" data-position="${safe(r.slot.position)}">Comparar os dois</button>`:r.rotation?`<p>Já existe uma proposta de rotação com ${safe(r.rotation.name)}. Confirma se tem velocidade para este duelo.</p>`:r.gap>=3?'<p>Sem troca segura no banco pelos critérios atuais. Prioriza a cobertura.</p>':''}`}
  ${r.attack?`<p><b>Ataca pela ${label(r.side)}.</b> ${safe(r.attack.wing.name)} (${r.attack.wing.pac}/20) tem vantagem de velocidade sobre ${safe(r.attack.back.name)} (${r.attack.back.pac}/20). Testa passes nas costas do lateral. <small>${safe(r.attack.source)}</small></p>`:''}`;
  }).join('')}
+ ${selection?centralPanel(selection,opponents,rows):''}
  ${edit?`${!pool.length&&db.rivalRoster.length?'<button class="btn" data-action="bindDuelClub">Confirmar clube do plantel guardado</button>':''}
  <details><summary>Indicar os alas adversários</summary>
  <p>Escolhe o lado na perspetiva do adversário. Preenche só o que sabes. A observação manual tem prioridade para este jogo.</p>
@@ -1285,6 +1338,8 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
  }
  if(action==='openTMMarket'){localStorage.removeItem(TM_CAPTURE_KEY);openTM('market');return;}
  if(action==='openTM'){localStorage.removeItem(TM_CAPTURE_KEY);openTM();return;}
+ if(action==='skipProfile'){updateRivalProfile(el.dataset.key,{later:true});return;}
+ if(action==='skipClub'){db.profileSkip=db.opponent.name;persist();render();return;}
  if(action==='openTMRival'){localStorage.removeItem(TM_CAPTURE_KEY);openTM('home');return;}
  if(action==='cancelRival'){state.rivalCandidate=null;render();return;}
  if(action==='bindDuelClub'){
@@ -1297,7 +1352,7 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
   if(!db.opponent.name){notify('Confirma primeiro o nome do clube adversário.',true);return;}
   if(!state.rivalCandidate?.players?.length)return;
   if(!confirm(`Confirma que estes ${state.rivalCandidate.players.length} jogadores pertencem ao clube ${db.opponent.name}?`))return;
-  db.rivalTeam=db.opponent.name;db.rivalRoster=state.rivalCandidate.players;state.rivalCandidate=null;persist();render();notify('Plantel rival guardado. Previsão atualizada.');return;
+  delete db.profileSkip;db.rivalTeam=db.opponent.name;db.rivalRoster=state.rivalCandidate.players;state.rivalCandidate=null;persist();render();notify('Plantel rival guardado. Previsão atualizada.');return;
  }
  if(action==='clearRival'){if(!confirm('Apagar jogadores do adversário guardados localmente?'))return;db.rivalRoster=[];persist();render();return;}
  if(action==='parsePreviewText'||action==='reviewTMCapture'){
@@ -1344,6 +1399,7 @@ function onChange(e){
  }
  if(['opponentName','opponentDate','opponentVenue','opponentNotes'].includes(e.target.id)){
   const key={opponentName:'name',opponentDate:'date',opponentVenue:'venue',opponentNotes:'notes'}[e.target.id];
+  if(key==='name'&&db.opponent.name!==e.target.value.trim()){delete db.profileSkip;delete db.opponent.previewEvidence;delete db.opponent.flanks;}
   db.opponent[key]=e.target.value.trim().slice(0,key==='notes'?350:110);persist();render();return;
  }
  if(e.target.id==='rivalCountry'){db.rivalCountry=e.target.value.trim().toLowerCase().slice(0,12);persist();render();return;}
@@ -1361,6 +1417,9 @@ function onChange(e){
  if(e.target.id==='devPosition'){state.devPosition=e.target.value;render();return;}
  if(e.target.id==='formationChoice'){state.formation=e.target.value;render();}if(e.target.id==='roleChoice'){state.position=e.target.value;state.compareA=null;state.compareB=null;render();}if(e.target.id==='compareA'||e.target.id==='compareB'){state[e.target.id]=e.target.value;render();}}
 function onSubmit(e){
+ if(e.target.matches('form.rivalProfile')){
+  e.preventDefault();updateRivalProfile(e.target.dataset.key,Object.fromEntries(new FormData(e.target)));return;
+ }
  if(e.target.id==='duelForm'){
   e.preventDefault();
   const data=new FormData(e.target);
@@ -1558,11 +1617,15 @@ function onSubmit(e){
    if(!confirm('Este é outro adversário. Limpar os jogos anteriores registados para não misturar equipas?'))return;
    db.opponent.matches=[];db.rivalRoster=[];db.rivalCountry='';
   }
-  delete db.opponent.flanks;
+  const prior=linkedPreview(db.opponent);
+  const sameMatch=db.opponent.name===name&&db.opponent.date===(v.date||'')&&db.opponent.venue===v.venue;
+  if(!sameMatch){delete db.opponent.flanks;delete db.profileSkip;}
+
   db.opponent.name=name;db.opponent.date=String(v.date||'').slice(0,10);
   db.opponent.venue=v.venue==='fora'?'fora':'casa';
   const note=String(v.notes||'').trim();if(note)db.opponent.notes=note.slice(0,350);
   db.opponent.previewEvidence={side:['0','1'].includes(v.ownSide)?Number(v.ownSide):-1,opponent:name,date:db.opponent.date,venue:db.opponent.venue,predicted:db.preview?.opponent===name?db.preview?.predicted:null,title:db.preview?.title||'',indicators:(db.preview?.indicators||[]).slice(0,6),capturedAt:db.preview?.capturedAt||'',source:db.preview?.url||''};
+  if(sameMatch&&prior?.observed)db.opponent.previewEvidence.observed=prior.observed;
   if(db.opponent.previewEvidence.predicted){state.tab='adversario';state.formation='auto';}
   db.preview=null;state.importNotice=null;persist();render();notify('Próximo adversário confirmado. Plano pré-jogo atualizado.');return;
  }

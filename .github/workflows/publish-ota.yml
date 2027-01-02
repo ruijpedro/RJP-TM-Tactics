@@ -28,6 +28,8 @@ jobs:
         run: |
           npm run build
           test -f dist/index.html
+          grep -rFq --include="*.js" "Perfis do adversário" dist
+          grep -rFq --include="*.js" "Duelos no centro" dist
           grep -rFq --include="*.js" "Duelos nas alas" dist
           grep -rFq --include="*.js" "Decisões para o próximo onze" dist
           grep -rFq --include="*.js" "Relatório da minha equipa" dist
@@ -48,7 +50,7 @@ jobs:
           tag=ota-2.1.11
           asset=tm-ota-2.1.11.zip
           checksum=$(sha256sum "$asset" | cut -d' ' -f1)
-          gh release create "$tag" "$asset" --repo "$repo" --target main --title "RJP TM Tactics OTA 2.1.11" --notes "Relatório da minha equipa com notas, condição física e comparação individual por jogo."
+          gh release create "$tag" "$asset" --repo "$repo" --target main --title "RJP TM Tactics OTA 2.1.11" --notes "Relatório individual, condição física, perfis do adversário, duelos por posição, rotação e bolas paradas."
           url="https://github.com/$repo/releases/download/$tag/$asset"
           curl -fLsS --retry 3 "$url" -o /tmp/verified.zip
           echo "$checksum  /tmp/verified.zip" | sha256sum -c -
