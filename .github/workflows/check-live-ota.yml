@@ -1,0 +1,30 @@
+name: Diagnóstico OTA Android 2.1.12
+on:
+  push:
+    branches: ['check-live-ota-2112']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verificar endereço usado pela aplicação e downloads
+        run: |
+          set -euo pipefail
+          url="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/ota/manifest.json"
+          curl -fsSL -H 'Origin: https://localhost' -D headers "$url" -o live.json
+          grep -iE '^(HTTP|age:|cache-control:|x-cache:|access-control-allow-origin:|date:)' headers
+          cat live.json
+          curl -fsSL -H 'Cache-Control: no-cache' "$url" -o reload.json
+          cat reload.json
+          for v in 2.1.11 2.1.12; do
+            curl -fsSL --retry 2 "https://github.com/$GITHUB_REPOSITORY/releases/download/ota-$v/tm-ota-$v.zip" -o "$v.zip"
+            unzip -q "$v.zip" -d "$v"
+            test -s "$v/index.html"
+            grep -rFq --include='*.js' "$url" "$v"
+            grep -rFq --include='*.js' "$v" "$v"
+            echo "Endereço e versão confirmados $v"
+          done
+          echo '1ceb07602132874cae567f9f979472d7d89f7b3c8115c02f698863a9863616b3  2.1.12.zip' | sha256sum -c -
+          grep -rFq --include='*.js' "Ler perfil no TM" 2.1.12
+          jq -e '.version=="2.1.12" and .appId=="pt.rjp.tmtactics"' live.json reload.json
