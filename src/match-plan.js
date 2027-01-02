@@ -1,3 +1,4 @@
+import {planFitness} from './fitness-review.js';
 import {normalizeSnapshot} from './preview-scout.js';
 /**
  * Auditoria pré/pós-jogo da RJP TM Tactics.
@@ -28,8 +29,8 @@ export function normalizeMatchPlan(raw){
    throw Error('O onze contém jogadores duplicados ou dados inválidos.');
   seen.add(playerId);normalized.push({id:playerId,name,position,score});
  }
- const preview=normalizeSnapshot(raw.preview);
- return {id,opponent,matchDate,formation,index,starters:normalized,capturedAt,...(preview?{preview}:{})};
+ const preview=normalizeSnapshot(raw.preview),fitness=planFitness(raw.fitness);
+ return {id,opponent,matchDate,formation,index,starters:normalized,capturedAt,...(fitness.length?{fitness}:{}),...(preview?{preview}:{})};
 }
 export function createMatchPlan({id,opponent,matchDate,lineup,capturedAt=new Date().toISOString()}){
  if(!lineup?.starters?.length)throw Error('Não há onze recomendado.');

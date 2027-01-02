@@ -1,7 +1,7 @@
-name: Validar pós-jogo
+name: Validar relatório individual
 on:
   push:
-    branches: ['post-2.1.10']
+    branches: ['fitness-2.1.11']
 permissions:
   contents: read
 jobs:
@@ -17,4 +17,4 @@ jobs:
       - run: npm install
       - run: npm test
       - run: npm run build
-      - run: grep -rFq --include="*.js" "Conselhos para o próximo jogo" dist
+      - run: grep -rFq --include="*.js" "Relatório da minha equipa" dist

@@ -1,3 +1,4 @@
+import {percent,reviewFitness,planFitness} from './fitness-review.js';
 import {labels as postLabels,advice as postAdvice,suggestions,confirmedStats} from './post-analysis.js';
 import {identify,scout,compareXI,linkedPreview,snapshot} from './preview-scout.js';
 import {valuationScenarios,renewalPlan} from './renewal.js';
@@ -372,21 +373,45 @@ function statTable(stats,editable=false){
 function playerLine(r){
  return safe([r.name,r.rating+'/10',r.minutes!=null?r.minutes+' min':'',r.yellow?'🟨 '+r.yellow:'',r.red?'🟥 '+r.red:'',r.goals?'⚽ '+r.goals:'',r.assists?'Assist. '+r.assists:''].filter(Boolean).join(' · '));
 }
+function ownReport(m){
+ const side=m.venue==='casa'?'home':'away';
+ const rows=[...(m.playerRatings||[])].sort((a,b)=>a.rating-b.rating);
+ const stats=m.reportEvidence?.stats||{};
+ const entries=Object.entries(postLabels).filter(([k])=>stats[k]?.[side]!=null);
+ const evidence=m.reportEvidence?.ratings||[],ids=suggestions(evidence,db.demo?[]:db.players);
+ const missing=ids.filter(id=>id&&!rows.some(r=>r.playerId===id)).length;
+ return `<h3>A minha equipa · ${rows.length} notas</h3>
+ ${entries.length?`<div class="form-grid">${entries.map(([k,label])=>`<div>${label} <b>${safe(stats[k][side])}</b></div>`).join('')}</div>`:''}
+ ${missing?`<p>${missing} notas por confirmar. Usa «Associar notas reconhecidas» em Resultados.</p>`:''}
+ ${rows.length?'<p class="tiny">Notas por ordem crescente. A condição do plano é uma referência anterior ao jogo. O treino considera os atributos atuais abaixo de 12/20. São critérios da RJP.</p>':'<p>Ainda não há notas confirmadas. Podes registá-las em Resultados.</p>'}
+ ${rows.map(r=>{
+ const player=db.demo?null:db.players.find(p=>String(p.id)===r.playerId);
+ const info=reviewFitness(m,r,db.matchHistory,db.matchPlans,player);
+ const c=info.compare;
+ const old=evidence.find((e,i)=>ids[i]===r.playerId&&e.rating===r.rating);
+ return `<div style="padding:12px 0;border-top:1px solid #ffffff30">
+ <b>${playerLine({...old,...r,name:r.playerName})}</b>
+ <p>Condição · ${info.value==null?'sem registo':safe(info.value)+'% ('+info.source+')'}</p>
+ ${info.tips.map(t=>`<p>${safe(t)}</p>`).join('')}
+ ${info.skills.length?`<p class="tiny">Plantel atual · ${info.skills.map(([k,n])=>k+' '+n+'/20').join(' · ')}</p>`:''}
+ ${c?`<p>Média abaixo de 90% · ${num(c.low)} (${c.nLow} jogos)<br>Média a partir de 90% · ${num(c.high)} (${c.nHigh} jogos)</p><p class="tiny">Apenas registos da mesma origem. A diferença não prova a causa.</p>`:''}
+ <details><summary>Condição no jogo · registar ou corrigir</summary><form class="fitnessEntry" data-game="${safe(m.id)}" data-pid="${safe(r.playerId)}"><label>Condição antes do apito inicial (%)<input type="number" step="0.1" min="0" max="100" name="fitness" value="${safe(r.fitness??'')}" placeholder="Desconhecida"></label><button class="btn" type="submit">Guardar condição</button></form></details>
+ </div>`;
+ }).join('')}`;
+}
 function reportPlayers(r){
  const pool=db.demo?[]:db.players;
  const ids=suggestions(r.ratings,pool);
- return `<h3>Notas e cartões · ${r.ratings.length} notas</h3>
- <p class="tiny">As notas podem pertencer às duas equipas. Só as associações que marcares entram no histórico individual. A ausência de símbolos não confirma que um jogador ficou sem cartões.</p>
+ return `<h3>A minha equipa · ${ids.filter(Boolean).length} notas identificadas</h3>
+ <p class="tiny">Revê as correspondências com o plantel. Desmarca as incorretas antes de guardar. Os nomes ambíguos ficam para associação manual em Resultados.</p>
  ${r.ratings.map((row,i)=>{
  const p=pool.find(x=>ids[i]&&String(x.id)===ids[i]);
- return `<div class="match-stat"><div><b>${playerLine(row)}</b>${p?`<label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="checkbox" name="link_${i}" value="${safe(p.id)}">Guardar para ${safe(p.name)}</label>`:'<small>Sem associação segura ao plantel</small>'}</div></div>`;
- }).join('')||'<p>Sem notas legíveis. Podes registá-las em Resultados depois de guardar o jogo.</p>'}
- ${discipline(r)}`;
+ if(!p)return '';
+ return `<div style="padding:10px 0"><label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="checkbox" checked name="link_${i}" value="${safe(p.id)}"><b>${playerLine({...row,name:p.name})}</b></label>
+ <label>Condição no jogo (%)<input type="number" min="0" max="100" step="0.1" name="fit_${i}" placeholder="Opcional"></label></div>`;
+ }).join('')||'<p>Sem notas associadas com segurança. Confirma o plantel e o texto importado.</p>'}`;
 }
-function discipline(r){
- const cards=(r.events||[]).filter(s=>/🟨|🟥|cart[aã]o (amarelo|vermelho)|yellow card|red card/i.test(s));
- return cards.length?`<h3>Registo disciplinar</h3>${cards.map(c=>`<p>${safe(c)}</p>`).join('')}`:'';
-}
+
 function nextGame(full=false){
  const [m,previous]=db.matchHistory;
  if(!m)return '';
@@ -395,7 +420,7 @@ function nextGame(full=false){
  <p>${safe(m.date)} · ${safe(m.opponent)} · ${safe(m.venue)} · ${m.gf}–${m.ga}</p>
  <ul>${postAdvice(m,previous).map(t=>`<li>${safe(t)}</li>`).join('')}</ul>
  <p class="tiny">Sugestões com base nos jogos registados. Confirma o contexto da partida e a disponibilidade dos jogadores no TM.</p>
- ${full&&r?`${statTable(r.stats)}${discipline(r)}<h3>Notas lidas · ambas as equipas</h3>${r.ratings.map(x=>`<p>${playerLine(x)}</p>`).join('')||'<p>Sem notas legíveis.</p>'}`:''}
+ ${full?ownReport(m):''}
  ${full?'':'<button class="btn" data-tab="resultados">Consultar relatório e notas</button>'}</section>`;
 }
 
@@ -420,26 +445,13 @@ function renderImportedMatchReport(){
  <label>Plano pré-jogo (facultativo)<select name="planId"><option value="">Não associar</option>${available.map(p=>`<option value="${safe(p.id)}" ${p.matchDate===r.date?'':'disabled'}>${safe(p.matchDate)} · ${safe(p.opponent)} · ${safe(p.formation)}</option>`).join('')}</select></label>
  </div><label>Observações<textarea name="notes" rows="2" maxlength="300" placeholder="Ex.: expulsão, lesões, formação e circunstâncias"></textarea></label>
  <p class="warning">Confirma os números e a identidade do clube. Os titulares continuam a exigir validação própria. Se o jogo foi em campo neutro, utiliza o registo manual.</p>
- ${statTable(r.stats,true)}${reportPlayers(r)}
+ <details><summary>Conferir os totais da folha de jogo</summary>${statTable(r.stats,true)}</details>${reportPlayers(r)}
  <button type="submit" class="btn primary">Confirmar e guardar resultado</button></form>
- <details><summary>Estatísticas e indícios reconhecidos</summary>
- <p class="tiny">${r.sourceKind==='manual'?'Origem: texto colado (não verificada)':'Fonte oficial capturada: '+safe(r.sourceUrl)}. Os eventos e as classificações são elementos textuais não verificados individualmente.</p>
- ${Object.entries(r.stats).map(([k,v])=>`<p class="tiny">${safe(postLabels[k]||k)}: casa ${v.home} · fora ${v.away}</p>`).join('')||'<p class="tiny">Sem estatísticas inequívocas.</p>'}
- ${r.events.map(e=>`<p class="tiny">• ${safe(e)}</p>`).join('')}
- ${r.ratings.map(e=>`<p class="tiny">${safe(e.name)} — ${e.rating}/10 (equipa por confirmar)</p>`).join('')}
- </details>
  </section>`;
 }
-function renderSavedReportEvidence(evidence){
- if(!evidence)return '';
- const labels={possession:'Posse (%)',shots:'Remates',shotsOnTarget:'Remates à baliza',setPieces:'Bolas paradas',yellowCards:'Amarelos',redCards:'Vermelhos'};
- return `<details class="match-report-evidence"><summary>Relatório do TM guardado</summary>
-   <p class="tiny">${evidence.sourceKind==='manual'?'Origem: texto colado (não verificada)':'Fonte oficial capturada: '+safe(evidence.sourceUrl)}. Indícios disponíveis no momento da captura.</p>
-   ${Object.entries(evidence.stats||{}).map(([k,v])=>`<p class="tiny">${safe(postLabels[k]||k)}: casa ${v.home} · fora ${v.away}</p>`).join('')}
-   ${(evidence.events||[]).slice(0,30).map(v=>`<p class="tiny">• ${safe(v)}</p>`).join('')}
-   ${(evidence.ratings||[]).slice(0,40).map(v=>`<p class="tiny">${playerLine(v)} (equipa por confirmar)</p>`).join('')}
-   <p class="tiny">As classificações e os eventos foram lidos como texto, sem validação estrutural das equipas.</p>
- </details>`;
+function renderSavedReportEvidence(match){
+ if(!match.reportEvidence&&!match.playerRatings?.length)return '';
+ return `<details class="match-report-evidence"><summary>Relatório da minha equipa</summary>${ownReport(match)}</details>`;
 }
 /** Jogos da própria equipa, independentes do observador de adversários. */
 function renderOwnMatches(formations){
@@ -455,7 +467,7 @@ function renderOwnMatches(formations){
  const report=evaluateMatchPlans(db.matchPlans,db.matchHistory);
  const usedPlanIds=new Set(db.matchHistory.map(m=>m.planId).filter(Boolean));
  const selectablePlans=db.matchPlans.filter(p=>!usedPlanIds.has(p.id));
- const history=db.matchHistory.map(m=>`<div class="match-stat"><div><b>${safe(m.date)} · ${safe(m.opponent)}</b><small>${safe(m.formation)} · ${safe(m.venue)} · ${m.gf>m.ga?'Vitória':m.gf===m.ga?'Empate':'Derrota'}</small><label class="match-level-label">Força do adversário<select data-match-level="${safe(m.id)}" aria-label="Força do adversário ${safe(m.opponent)}"><option value="desconhecido" ${m.opponentLevel==='desconhecido'?'selected':''}>Por classificar</option><option value="superior" ${m.opponentLevel==='superior'?'selected':''}>Mais forte</option><option value="equivalente" ${m.opponentLevel==='equivalente'?'selected':''}>Força semelhante</option><option value="inferior" ${m.opponentLevel==='inferior'?'selected':''}>Mais fraco</option></select></label>${m.notes?`<small>${safe(m.notes)}</small>`:''}${renderSavedReportEvidence(m.reportEvidence)}${m.planId&&db.matchPlans.some(p=>p.id===m.planId)?`<button type="button" class="btn tinybtn" data-action="editActualEleven" data-id="${safe(m.id)}">${m.actualStarters?'Rever 11 titulares':'Registar 11 titulares'}</button>`:''}</div><div class="match-result"><b>${m.gf}–${m.ga}</b><button type="button" class="btn danger tinybtn" data-action="deleteOwnMatch" data-id="${safe(m.id)}">Apagar</button></div></div>`).join('');
+ const history=db.matchHistory.map(m=>`<div class="match-stat"><div><b>${safe(m.date)} · ${safe(m.opponent)}</b><small>${safe(m.formation)} · ${safe(m.venue)} · ${m.gf>m.ga?'Vitória':m.gf===m.ga?'Empate':'Derrota'}</small><label class="match-level-label">Força do adversário<select data-match-level="${safe(m.id)}" aria-label="Força do adversário ${safe(m.opponent)}"><option value="desconhecido" ${m.opponentLevel==='desconhecido'?'selected':''}>Por classificar</option><option value="superior" ${m.opponentLevel==='superior'?'selected':''}>Mais forte</option><option value="equivalente" ${m.opponentLevel==='equivalente'?'selected':''}>Força semelhante</option><option value="inferior" ${m.opponentLevel==='inferior'?'selected':''}>Mais fraco</option></select></label>${m.notes?`<small>${safe(m.notes)}</small>`:''}${renderSavedReportEvidence(m)}${m.planId&&db.matchPlans.some(p=>p.id===m.planId)?`<button type="button" class="btn tinybtn" data-action="editActualEleven" data-id="${safe(m.id)}">${m.actualStarters?'Rever 11 titulares':'Registar 11 titulares'}</button>`:''}</div><div class="match-result"><b>${m.gf}–${m.ga}</b><button type="button" class="btn danger tinybtn" data-action="deleteOwnMatch" data-id="${safe(m.id)}">Apagar</button></div></div>`).join('');
  return `<section class="panel"><div class="section-head"><div><h1>Resultados reais</h1><p>Histórico da tua equipa e desempenho observado por formação.</p></div><button class="btn" data-tab="analise">← Análise</button></div>
   <div class="match-kpis"><div><small>Jogos na seleção</small><b>${summary.total.games} / ${summary.allTotal.games}</b></div><div><small>V / E / D</small><b>${summary.total.wins} / ${summary.total.draws} / ${summary.total.losses}</b></div><div><small>Pontos/jogo</small><b>${value(summary.total.ppg)}</b></div><div><small>Golos +/−</small><b>${summary.total.gf} / ${summary.total.ga}</b></div></div>
   <p class="tiny">${summary.classification.known} adversários classificados · ${summary.classification.unknown} por classificar. Os resultados são introduzidos ou importados e confirmados por ti.</p></section>
@@ -578,7 +590,7 @@ function renderImportHub(){
  const counts=`${db.matchHistory.length} jogos registados · ${db.matchPlans.length} planos pré-jogo`;
  return `<section class="panel import-hub-head"><div class="section-head"><div><h1>⇩ Importar TM</h1><p>Escolhe o que queres importar. O pré-jogo e o pós-jogo abrem o Trophy Manager para capturar a página; os dados são revistos antes de guardar.</p></div></div>
   <div class="import-direct-actions" role="group" aria-label="Importar do Trophy Manager">
-   <button type="button" class="import-direct import-direct-preview" data-action="importTMPreview"><b>📅 ⇩ Importar Pré-jogo</b><small>Abre o Preview do próximo jogo no TM</small></button>
+   <button type="button" class="import-direct import-direct-preview" data-action="importTMPreview"><b>⇩ Importar</b><small>Abre o próximo jogo no TM</small></button>
    <button type="button" class="import-direct import-direct-post" data-action="importTMPost"><b>⚽ ⇩ Importar Pós-jogo</b><small>${isNative&&!state.nativeFocusedImport?'APK antiga: abre o relatório e usa «⇩ Ler antevisão»':'Abre o relatório de um jogo concluído no TM'}</small></button>
    <button type="button" class="import-direct import-direct-roster" data-action="importStage" data-stage="plantel"><b>♟ ⇩ Importar Plantel</b><small>Ver importação dos jogadores</small></button>
   </div>
@@ -752,7 +764,7 @@ function renderPreviewPanel(){
  const p=state.importNotice?.type==='preview'&&['failed','awaiting'].includes(state.importNotice.kind)?null:db.preview;
  return `<section class="panel"><h2>📅 Calendário / Preview do próximo jogo</h2>
  <p>Abre o próximo jogo no navegador integrado. Quando estiveres na página <b>Preview</b>, toca em «⇩ Importar Pré-jogo» (ou «⇩ Preview» numa APK antiga). A leitura regressa à RJP para confirmares o adversário.</p>
- <button class="btn primary full" data-action="importTMPreview">⇩ Importar Pré-jogo do TM</button>
+ <button class="btn primary full" data-action="importTMPreview">⇩ Importar</button>
  <p class="tiny">${isNative?'A captura exige um toque teu no navegador integrado. O texto é analisado localmente; confirma sempre o adversário antes de gravar.':'Na WebApp, não podemos ler o Edge. Abre o preview no Edge, copia o texto e cola-o abaixo.'}</p>
  <label class="form-label" for="previewPaste">Importação alternativa: colar o texto da antevisão ou do calendário</label>
  <textarea id="previewPaste" rows="3" placeholder="Cola o texto visível do Preview do Trophy Manager..."></textarea>
@@ -790,7 +802,7 @@ function renderOpponent(formations,selection){
  const rival=predictRival(db.rivalRoster,op.matches,db.formations,{maxForeigners:db.maxForeigners,clubCountry:db.rivalCountry,preferredFormation:t.formations[0]?.name});
  const strengths=compareWithRival(recommend?.formation||formations[0],rival);
  const rivalPlan=rivalGamePlan(recommend?.formation||formations[0],rival,t);
- return `${tacticalPreview(selection)}<section class="panel"><div class="section-head"><div><h2>Antevisão do próximo jogo</h2><p>O Preview e a importação estão centralizados no separador Importar TM.</p></div><button class="btn primary" data-action="openImportPreview">⇩ Importar Preview</button></div></section><section class="panel"><div class="section-head"><div><h1>◉ Observador de adversários</h1><p>Prepara o próximo jogo sem alterar nada no Trophy Manager.</p></div></div>
+ return `${tacticalPreview(selection)}<section class="panel"><div class="section-head"><div><h2>Antevisão do próximo jogo</h2><p>O Preview e a importação estão centralizados no separador Importar TM.</p></div><button class="btn primary" data-action="openImportPreview">⇩ Importar</button></div></section><section class="panel"><div class="section-head"><div><h1>◉ Observador de adversários</h1><p>Prepara o próximo jogo sem alterar nada no Trophy Manager.</p></div></div>
  <div class="opponent-summary"><div><small>Próximo adversário</small><strong>${safe(op.name)||'Ainda por definir'}</strong></div><div><small>Jogos analisados</small><strong>${t.n} / 15</strong></div><div><small>Confiança</small><strong>${safe(t.confidence)}</strong></div></div>
  <div class="form-grid"><label>Nome do adversário<input id="opponentName" maxlength="110" value="${safe(op.name)}" placeholder="Clube adversário" /></label><label>Data do próximo jogo<input id="opponentDate" type="date" value="${safe(op.date)}" /></label><label>O próximo jogo é<select id="opponentVenue">${optionsHtml(['casa','fora'],op.venue)}</select></label></div>
  <label class="form-label">Observações adicionais (ex.: jogador perigoso, ausências, ponto fraco)<textarea id="opponentNotes" rows="2" maxlength="350">${safe(op.notes)}</textarea></label>
@@ -1284,6 +1296,15 @@ function onChange(e){
  if(e.target.id==='devPosition'){state.devPosition=e.target.value;render();return;}
  if(e.target.id==='formationChoice'){state.formation=e.target.value;render();}if(e.target.id==='roleChoice'){state.position=e.target.value;state.compareA=null;state.compareB=null;render();}if(e.target.id==='compareA'||e.target.id==='compareB'){state[e.target.id]=e.target.value;render();}}
 function onSubmit(e){
+ if(e.target.matches('form.fitnessEntry')){
+  e.preventDefault();
+  const {game,pid}=e.target.dataset;
+  const row=db.matchHistory.find(m=>m.id===game)?.playerRatings?.find(x=>x.playerId===pid);
+  if(!row)return;
+  const value=percent(new FormData(e.target).get('fitness'));
+  if(value===null)delete row.fitness;else row.fitness=value;
+  persist();render();notify('Condição atualizada.');return;
+ }
  if(e.target.dataset.directorId){
   e.preventDefault();
   const id=String(e.target.dataset.directorId);
@@ -1303,7 +1324,7 @@ function onSubmit(e){
    const origin=match.reportEvidence.sourceKind==='manual'?'texto-confirmado':'tm-confirmado';
    const current=match.playerRatings||[];
    if(current.some(r=>r.playerId===String(player.id))&&!confirm('Já existe uma nota deste jogador neste jogo. Substituir?'))return;
-   const parsed=normalizePlayerMatchRating({playerId:player.id,playerName:player.name,rating:item.rating,origin});
+   const parsed=normalizePlayerMatchRating({...current.find(x=>x.playerId===String(player.id)),...item,playerId:player.id,playerName:player.name,rating:item.rating,origin});
    if(!current.some(r=>r.playerId===parsed.playerId)&&current.length>=30)throw Error('Limite de 30 classificações por jogo.');
    match.playerRatings=sanitizePlayerMatchRatings([parsed,...current.filter(r=>r.playerId!==parsed.playerId)]);
    state.ratingEvidenceMatchId=match.id;state.formPlayerId=String(player.id);
@@ -1318,7 +1339,7 @@ function onSubmit(e){
    const match=db.matchHistory.find(x=>x.id===data.matchId);
    const player=db.players.find(x=>String(x.id)===data.playerId);
    if(!match||!player)throw Error('Seleciona um jogo e um jogador válido do plantel.');
-   const parsed=normalizePlayerMatchRating({playerId:player.id,playerName:player.name,rating:data.rating,origin:'manual'});
+   const parsed=normalizePlayerMatchRating({...match.playerRatings?.find(x=>x.playerId===String(player.id)),playerId:player.id,playerName:player.name,rating:data.rating,origin:'manual'});
    const previous=match.playerRatings||[];
    if(previous.some(x=>x.playerId===parsed.playerId)&&!confirm('Já existe uma nota desse jogador para este jogo. Substituir?'))return;
    if(!previous.some(x=>x.playerId===parsed.playerId)&&previous.length>=30)throw Error('Limite de 30 classificações por jogo.');
@@ -1358,7 +1379,7 @@ function onSubmit(e){
     if(!player)throw Error('Confirma novamente o jogador no plantel.');
     const pos=playerRatings.findIndex(x=>x.playerId===String(player.id));
     if(pos>=0&&playerRatings[pos].rating!==row.rating&&!confirm('Substituir a nota de '+player.name+'?'))continue;
-    const item=normalizePlayerMatchRating({playerId:player.id,playerName:player.name,rating:row.rating,origin:draft.sourceKind==='manual'?'texto-confirmado':'tm-confirmado'});
+    const item=normalizePlayerMatchRating({...row,fitness:percent(data['fit_'+i])??playerRatings[pos]?.fitness,playerId:player.id,playerName:player.name,rating:row.rating,origin:draft.sourceKind==='manual'?'texto-confirmado':'tm-confirmado'});
     if(pos>=0)playerRatings[pos]=item;
     else playerRatings.push(item);
    }
@@ -1412,6 +1433,7 @@ function onSubmit(e){
    if(e&&!e.date&&e.opponent===data.opponent.trim()&&confirm('Associar a antevisão sem data a este jogo de '+data.matchDate+'?')){
     db.opponent.date=e.date=data.matchDate;
    }
+   if(!db.demo)plan.fitness=planFitness(db.players);
    const snap=snapshot(db.opponent,data,db.demo?[]:db.players);
    if(snap)plan.preview=snap;
    db.matchPlans=sanitizeMatchPlans([plan,...db.matchPlans]);

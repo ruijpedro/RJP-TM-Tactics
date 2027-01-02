@@ -25,7 +25,7 @@ test('segredo de assinatura incorreto falha: nunca muda silenciosamente a identi
  assert.doesNotMatch(android,/Pode exigir desinstalar/);
 });
 test('a versão OTA mantém dados locais e a versão nativa sem instalação limpa',()=>{
- assert.equal(pkg.version,'2.1.10');
+ assert.equal(pkg.version,'2.1.11');
  assert.match(app,/const STORAGE='rjp_tm_tactics_v1'/);
  assert.match(app,/data-tab="director"/);
  assert.match(app,/data-tab="clube"/);
