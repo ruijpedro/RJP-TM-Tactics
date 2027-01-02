@@ -1,7 +1,7 @@
-name: Validar relatório individual
+name: Validar perfis
 on:
   push:
-    branches: ['fitness-2.1.11']
+    branches: ['profile-2.1.12']
 permissions:
   contents: read
 jobs:
@@ -18,3 +18,4 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: grep -rFq --include="*.js" "Perfis do adversário" dist
+      - run: grep -rFq --include="*.js" "Ler perfil no TM" dist

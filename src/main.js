@@ -1,3 +1,5 @@
+import {scopeOf,validRequest,readRival} from './rival-read.js';
+const RIVAL_REQUEST='rjp_tm_rival_request';
 import {profiles,profileFields,saveProfile,central,deadBalls} from './matchups.js';
 import {flankReport,rivals} from './duels.js';
 import {coach} from './coach.js';
@@ -416,6 +418,18 @@ function reportPlayers(r){
  }).join('')||'<p>Sem notas associadas com segurança. Confirma o plantel e o texto importado.</p>'}`;
 }
 
+function reviewRival(key,input){
+ const list=profiles(linkedPreview(db.opponent),db.rivalTeam===db.opponent.name?db.rivalRoster:[]);
+ const form=[...document.querySelectorAll('form.rivalProfile')].find(f=>f.dataset.key===key);
+ if(!form)throw Error('Abre os perfis do adversário.');
+ form.closest('details').open=true;
+ form.scrollIntoView({block:'center'});
+ const {name,values}=readRival(list,key,input);
+ for(const [k,v] of Object.entries(values))form.elements.namedItem(k).value=v;
+ form.querySelector('output').textContent='Confirma '+name+' · '+Object.keys(values).map(k=>LABELS[k]+' '+values[k]).join(' · ')+'. Só ficam guardados os atributos da posição escolhida.';
+ form.querySelector('textarea').value='';
+ notify('Confirma o nome, a posição e os valores antes de guardar.');
+}
 function profileGuide(op,list,edit,pool){
  const pending=list.filter(x=>x.missing.length&&!x.later);
  const item=pending[0];
@@ -431,10 +445,16 @@ function profileGuide(op,list,edit,pool){
  const fields=x=>[...new Set(x.options.flatMap(profileFields))];
  return `<section><h3>Perfis do adversário</h3>${request}
  <small>${list.filter(x=>!x.missing.length).length} de ${list.length} jogadores de campo com dados suficientes · ${pending.length} pendentes</small>
- ${next}${item&&!club?open:''}
+ ${next}
  <p class="tiny">No TM, procura o clube e abre o jogador. Regressa aqui para confirmar o lado e os valores visíveis. Deixa em branco os desconhecidos.</p>
  ${[...list].sort((a,b)=>Number(b===item)-Number(a===item)).map(x=>`<details ${x===item?'open':''}><summary>${safe(x.player.name)} · ${x.later?'adiado':x.missing.length?'por completar':'revisto'}</summary>
- <form class="rivalProfile" data-key="${safe(x.key)}"><label>Posição do adversário<select name="position"><option value="">Escolher</option>${x.options.map(pos=>`<option value="${pos}" ${pos===x.position?'selected':''}>${safe(POSITION_NAMES[pos])}</option>`).join('')}</select></label>
+ <form class="rivalProfile" data-key="${safe(x.key)}">
+ <button class="btn" type="button" data-action="readRivalTM">Ler perfil no TM</button>
+ <p class="tiny">Abre o jogador e toca em «⇩ Importar perfil do jogador». Se o botão não aparecer, copia apenas este perfil e cola abaixo.</p>
+ <label>Nome na primeira linha e um atributo por linha<textarea maxlength="25000" placeholder="Nome do jogador&#10;Velocidade 15&#10;Força 12"></textarea></label>
+ <button class="btn" type="button" data-action="pasteRival">Analisar perfil colado</button>
+ <p><output aria-live="polite"></output></p>
+ <label>Posição do adversário<select name="position"><option value="">Escolher</option>${x.options.map(pos=>`<option value="${pos}" ${pos===x.position?'selected':''}>${safe(POSITION_NAMES[pos])}</option>`).join('')}</select></label>
  <div class="form-grid">${fields(x).map(k=>`<label>${safe(LABELS[k])}<input type="number" min="1" max="20" inputmode="numeric" name="${k}" placeholder="1–20" value="${safe(x.player[k]||'')}"></label>`).join('')}</div>
  <button class="btn primary" type="submit">Guardar perfil</button><button type="button" class="btn" data-action="skipProfile" data-key="${safe(x.key)}">Ver mais tarde</button></form></details>`).join('')}</section>`;
 }
@@ -456,6 +476,7 @@ function updateRivalProfile(key,data){
  if(!e)return;
  const list=profiles(e,db.rivalTeam===db.opponent.name?db.rivalRoster:[]);
  try{
+  localStorage.removeItem(RIVAL_REQUEST);
   saveProfile(e,list.find(x=>x.key===key),data);
   db.profileSkip=db.opponent.name;
   persist();render();
@@ -1053,10 +1074,18 @@ async function consumeNativeImport(){
    localStorage.removeItem(TM_CAPTURE_KEY);
    payload=JSON.parse(result.json);
    if(pending)pending.club=db.club;
+   const request=localStorage.getItem(RIVAL_REQUEST);
+   localStorage.removeItem(RIVAL_REQUEST);
    const route=routeTMCapture(payload,pending||{});
    const source=importedSourceSummary(payload);
    if(route==='market'){
     state.importNotice=null;
+    if(request&&!pending){
+     const req=JSON.parse(request);
+     state.tab='adversario';render();
+     if(!validRequest(req,linkedPreview(db.opponent)))throw Error('Pedido expirado ou jogo diferente. Volta a pedir o perfil.');
+     reviewRival(req.key,payload);return;
+    }
     state.marketDraft=parseMarketProfile(payload);state.investmentEdit='new';
     state.tab='investir';render();
     notify('Perfil recebido. Confirma posição, atributos e preços antes de guardar.');
@@ -1117,8 +1146,11 @@ function beginTMMatchImport(type){
  state.tab='importar';state.importStage=type==='preview'?'preview':'post';render();
  openTM(state.nativeFocusedImport?(type==='preview'?'preview':'report'):'home');
 }
-async function openTM(page='players'){if(!isNative){window.open(page==='market'?'https://trophymanager.com/transfer/':['home','preview','report'].includes(page)?'https://trophymanager.com/home/':'https://trophymanager.com/players/','_blank','noopener,noreferrer');return;}
- try{await TMBridge.openBrowser({page});}catch(e){notify('Navegador não disponível nesta compilação. '+e.message,true);}}
+async function openTM(page='players',rivalKey=''){
+ localStorage.removeItem(RIVAL_REQUEST);
+ if(isNative&&rivalKey)localStorage.setItem(RIVAL_REQUEST,JSON.stringify({key:rivalKey,time:Date.now(),scope:scopeOf(linkedPreview(db.opponent))}));
+ if(!isNative){window.open(page==='market'?'https://trophymanager.com/transfer/':['home','preview','report'].includes(page)?'https://trophymanager.com/home/':'https://trophymanager.com/players/','_blank','noopener,noreferrer');return;}
+ try{await TMBridge.openBrowser({page});}catch(e){localStorage.removeItem(RIVAL_REQUEST);notify('Navegador não disponível nesta compilação. '+e.message,true);}}
 function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-form],[data-player]');if(!el)return;
  const action=el.dataset.action;
  if(action==='directorReset'){state.saleIds=[];render();return;}
@@ -1338,6 +1370,14 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
  }
  if(action==='openTMMarket'){localStorage.removeItem(TM_CAPTURE_KEY);openTM('market');return;}
  if(action==='openTM'){localStorage.removeItem(TM_CAPTURE_KEY);openTM();return;}
+ if(action==='readRivalTM'||action==='pasteRival'){
+  const key=el.form.dataset.key;
+  localStorage.removeItem(TM_CAPTURE_KEY);
+  localStorage.removeItem(RIVAL_REQUEST);
+  if(action==='readRivalTM')openTM('home',key);
+  else try{reviewRival(key,el.form.querySelector('textarea').value);}catch(err){notify(err.message,true);}
+  return;
+ }
  if(action==='skipProfile'){updateRivalProfile(el.dataset.key,{later:true});return;}
  if(action==='skipClub'){db.profileSkip=db.opponent.name;persist();render();return;}
  if(action==='openTMRival'){localStorage.removeItem(TM_CAPTURE_KEY);openTM('home');return;}
