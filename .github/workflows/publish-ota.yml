@@ -1,6 +1,9 @@
 name: Publicar OTA 2.1.13
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['package.json']
 permissions:
   contents: write
 concurrency:
@@ -53,10 +56,29 @@ jobs:
           tag=ota-2.1.13
           asset=tm-ota-2.1.13.zip
           checksum=$(sha256sum "$asset" | cut -d' ' -f1)
-          gh release create "$tag" "$asset" --repo "$repo" --target main --title "RJP TM Tactics OTA 2.1.13" --notes "Fichas prioritárias, pontos fortes e fracos do adversário, conselhos por duelo e verificação OTA."
+          for attempt in 1 2 3 4; do
+            gh release view "$tag" --repo "$repo" >/dev/null 2>&1 && break
+            gh release create "$tag" "$asset" --repo "$repo" --target main --title "RJP TM Tactics OTA 2.1.13" --notes "Fichas prioritárias, pontos fortes e fracos do adversário, conselhos por duelo e verificação OTA." && break
+            sleep 5
+          done
           url="https://github.com/$repo/releases/download/$tag/$asset"
           curl -fLsS --retry 3 "$url" -o /tmp/verified.zip
+          unzip -tq /tmp/verified.zip
+          unzip -q /tmp/verified.zip -d /tmp/check-dist
+          diff -qr dist /tmp/check-dist
           echo "$checksum  /tmp/verified.zip" | sha256sum -c -
           jq -n --arg url "$url" --arg checksum "$checksum" '{appId:"pt.rjp.tmtactics",version:"2.1.13",url:$url,checksum:$checksum}' > /tmp/manifest.json
           sha=$(gh api "repos/$repo/contents/ota/manifest.json?ref=main" --jq .sha)
           gh api --method PUT "repos/$repo/contents/ota/manifest.json" -f branch=main -f message="Publicar OTA 2.1.13" -f sha="$sha" -f content="$(base64 -w0 /tmp/manifest.json)"
+
+          public="https://raw.githubusercontent.com/$repo/main/ota/manifest.json"
+          for suffix in "?rjp_check=$GITHUB_RUN_ID" ""; do
+            for i in {1..34}; do
+              if curl -fsSL --retry 2 "$public$suffix" -o /tmp/live.json && diff <(jq -S . /tmp/manifest.json) <(jq -S . /tmp/live.json); then
+                echo "Manifesto confirmado $public$suffix"
+                break
+              fi
+              sleep 10
+            done
+            diff <(jq -S . /tmp/manifest.json) <(jq -S . /tmp/live.json)
+          done
