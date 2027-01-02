@@ -1,3 +1,4 @@
+import {duelOptions} from './duel-options.js';
 import {opponentPlan} from './opponent-plan.js';
 import {priorities} from './scout-priority.js';
 import {scopeOf,validRequest,readRival} from './rival-read.js';
@@ -492,6 +493,25 @@ function updateRivalProfile(key,data){
  }catch(err){notify(err.message,true);}
 }
 
+function swapPreview(slots,selection,plan,r){
+ if(r.diff<3||!selection?.bench?.length)return '';
+ const options=duelOptions(slots,selection,plan,r,db.matchHistory);
+ const a=r.own,k=r.q;
+ if(!options.length)return '<p class="tiny">Sem alternativa no banco que cumpra os critérios de troca para este duelo.</p>';
+ const list=rows=>rows.map(t=>safe(t.x.player.name)+' · '+safe(LABELS[t.k])).join(', ');
+ return `<details><summary>Simular troca de ${safe(a.name)}</summary>
+ <p class="tiny">Cada hipótese parte do onze original. O suplente tem de ganhar pelo menos 2 pontos no atributo, ter condição ≥ 85% e perder no máximo 5 pontos no índice da posição. Também verificamos disponibilidade, adaptação e notas recentes.</p>
+ ${options.map(({p,pos,delta,risks,lost,losses,gap,adapted})=>`
+ <p><b>${safe(p.name)} · ${safe(POSITION_NAMES[pos])}${adapted?' (adaptado)':''}</b><br>
+ ${safe(LABELS[k])} ${a[k]} → ${p[k]}/20 · Condição ${a.condition==null?'?':safe(a.condition)+'%'} → ${safe(p.condition)}%<br>
+ Desvantagem de ${r.diff} pontos → ${gap===0?'igualdade':(gap>0?'desvantagem de ':'vantagem de ')+Math.abs(gap)+(Math.abs(gap)===1?' ponto':' pontos')}.<br>
+ Índice na posição ${delta>0?'+':''}${num(delta)} pontos.</p>
+ ${losses.length?`<p>Perdes em ${losses.slice(0,3).map(q=>safe(LABELS[q].toLowerCase())+' ('+a[q]+' → '+p[q]+')').join(', ')}.</p>`:''}
+ ${risks.length?`<p><b>Risco novo ou agravado</b> · ${list(risks)}</p>`:''}
+ ${lost.length?`<p>Deixas de ter vantagem clara contra ${list(lost)}.</p>`:''}
+ <button type="button" class="btn" data-action="compareLowForm" data-playerid="${safe(a.id)}" data-candidateid="${safe(p.id)}" data-position="${safe(pos)}">Comparar ${safe(a.name)} e ${safe(p.name)}</button>`).join('')}
+ </details>`;
+}
 function opponentBrief(slots,selection,estimated){
  const plan=opponentPlan(slots,selection);
  if(!plan.total)return '';
@@ -499,7 +519,7 @@ function opponentBrief(slots,selection,estimated){
  if(!plan.evaluated)return heading+'<p>Faltam posições ou atributos para comparar os dois onzes. Consulta as fichas prioritárias.</p>';
  function block(title,rows){
   const entry=r=>`<p><b>${safe(r.x.player.name)} · ${safe(POSITION_NAMES[r.x.position])}</b><br>
-   ${safe(LABELS[r.k])} ${r.x.player[r.k]}/20 contra ${safe(r.own.name)} · ${safe(LABELS[r.q])} ${r.own[r.q]}/20.<br>${safe(r.tip)}</p>`;
+   ${safe(LABELS[r.k])} ${r.x.player[r.k]}/20 contra ${safe(r.own.name)} · ${safe(LABELS[r.q])} ${r.own[r.q]}/20.<br>${safe(r.tip)}</p>${swapPreview(slots,selection,plan,r)}`;
   return `<h3>${title}</h3>${rows.slice(0,2).map(entry).join('')||'<p>Sem vantagem clara nos atributos comparados.</p>'}
    ${rows.length>2?`<details><summary>Ver mais ${rows.length-2}</summary>${rows.slice(2).map(entry).join('')}</details>`:''}`;
  }

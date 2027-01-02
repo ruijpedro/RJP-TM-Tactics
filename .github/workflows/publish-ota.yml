@@ -1,4 +1,4 @@
-name: Publicar OTA 2.1.13
+name: Publicar OTA 2.1.14
 on:
   workflow_dispatch:
 permissions:
@@ -19,17 +19,18 @@ jobs:
         with:
           node-version: '22'
       - name: Confirmar versão pretendida
-        run: node -e "if(require('./package.json').version !== '2.1.13') process.exit(1)"
+        run: node -e "if(require('./package.json').version !== '2.1.14') process.exit(1)"
       - run: npm install
       - run: npm test
       - name: Build OTA
         env:
-          VITE_APP_VERSION: '2.1.13'
+          VITE_APP_VERSION: '2.1.14'
         run: |
           npm run build
           test -f dist/index.html
           grep -rFq --include="*.js" "Perfis do adversário" dist
           grep -rFq --include="*.js" "Fichas prioritárias" dist
+          grep -rFq --include="*.js" "Simular troca de" dist
           grep -rFq --include="*.js" "Pontos fortes e fracos do adversário" dist
           grep -rFq --include="*.js" "Ler perfil no TM" dist
           grep -rFq --include="*.js" "Duelos no centro" dist
@@ -42,7 +43,7 @@ jobs:
           grep -rFq --include="*.js" "Copiar texto capturado" dist
           grep -rFq --include="*.js" "Onzes previstos" dist
           grep -rFq --include="*.js" "O jogo ainda estava a carregar" dist
-          (cd dist && zip -qr ../tm-ota-2.1.13.zip .)
+          (cd dist && zip -qr ../tm-ota-2.1.14.zip .)
       - name: Publish verified bundle and manifest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -50,13 +51,13 @@ jobs:
         run: |
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
-          tag=ota-2.1.13
-          asset=tm-ota-2.1.13.zip
+          tag=ota-2.1.14
+          asset=tm-ota-2.1.14.zip
           checksum=$(sha256sum "$asset" | cut -d' ' -f1)
-          gh release create "$tag" "$asset" --repo "$repo" --target main --title "RJP TM Tactics OTA 2.1.13" --notes "Fichas prioritárias, pontos fortes e fracos do adversário, conselhos por duelo e verificação OTA."
+          gh release create "$tag" "$asset" --repo "$repo" --target main --title "RJP TM Tactics OTA 2.1.14" --notes "Simular trocas no onze e comparar ganhos e riscos por duelo."
           url="https://github.com/$repo/releases/download/$tag/$asset"
           curl -fLsS --retry 3 "$url" -o /tmp/verified.zip
           echo "$checksum  /tmp/verified.zip" | sha256sum -c -
-          jq -n --arg url "$url" --arg checksum "$checksum" '{appId:"pt.rjp.tmtactics",version:"2.1.13",url:$url,checksum:$checksum}' > /tmp/manifest.json
+          jq -n --arg url "$url" --arg checksum "$checksum" '{appId:"pt.rjp.tmtactics",version:"2.1.14",url:$url,checksum:$checksum}' > /tmp/manifest.json
           sha=$(gh api "repos/$repo/contents/ota/manifest.json?ref=main" --jq .sha)
-          gh api --method PUT "repos/$repo/contents/ota/manifest.json" -f branch=main -f message="Publicar OTA 2.1.13" -f sha="$sha" -f content="$(base64 -w0 /tmp/manifest.json)"
+          gh api --method PUT "repos/$repo/contents/ota/manifest.json" -f branch=main -f message="Publicar OTA 2.1.14" -f sha="$sha" -f content="$(base64 -w0 /tmp/manifest.json)"

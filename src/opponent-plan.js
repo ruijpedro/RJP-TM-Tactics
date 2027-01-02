@@ -61,6 +61,6 @@ export function opponentPlan(slots,selection){
    found.add(r.x);return true;
   });
  }
- return {total:field.length,evaluated,strong:best(1),weak:best(-1),
+ return {duels:rows,total:field.length,evaluated,strong:best(1),weak:best(-1),
   patterns:[...groups.values()].filter(g=>new Set(g.map(r=>r.x.player.id||r.x.player.name)).size>=2)};
 }

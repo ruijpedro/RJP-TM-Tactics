@@ -1,7 +1,7 @@
-name: Validar prioridades
+name: Validar simulação de trocas
 on:
   push:
-    branches: ['scout-2.1.13']
+    branches: ['duels-2.1.14']
 permissions:
   contents: read
 jobs:
@@ -19,5 +19,6 @@ jobs:
       - run: npm run build
       - run: grep -rFq --include="*.js" "Perfis do adversário" dist
       - run: grep -rFq --include="*.js" "Fichas prioritárias" dist
+      - run: grep -rFq --include="*.js" "Simular troca de" dist
       - run: grep -rFq --include="*.js" "Pontos fortes e fracos do adversário" dist
       - run: grep -rFq --include="*.js" "Ler perfil no TM" dist
