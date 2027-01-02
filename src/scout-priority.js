@@ -1,3 +1,5 @@
+import {opponentPlan} from './opponent-plan.js';
+import {LABELS} from './analysis.js';
 // Prioridades de observação, não uma avaliação de qualidade do jogador.
 const roles={
  A:[6,'Confirma se os teus centrais precisam de cobertura nas costas ou nos cruzamentos.'],
@@ -16,7 +18,7 @@ function rank(x,ours){
  else if(pos==='OMC'){targets=['DMC','MC'];skill='tac';rivalSkill='tec';label='desarme';}
  else if(/^(D|DM|M|OM)[RL]$/.test(pos)){
   const side=pos.endsWith('R')?'L':'R';
-  targets=(pos.length===2?['OM','M']:['D','DM','M']).map(r=>r+side);
+  targets=(pos.startsWith('D')?['OM','M']:['D','DM','M']).map(r=>r+side);
   reason='Verifica a velocidade para preparar o duelo na tua '+(side==='L'?'esquerda.':'direita.');
  }
  const pair=ours.filter(s=>targets.includes(s.position)&&valid(s.player?.[skill])).sort((a,b)=>a.player[skill]-b.player[skill])[0];
@@ -29,6 +31,12 @@ function rank(x,ours){
  const rec=Number(p.rec);
  if(rec>0&&rec<=5){score+=rec;reason+=' REC '+rec.toLocaleString('pt-PT')+'.';}
  if(valid(p.pac)&&p.pac>=17){score+=2;reason+=' Velocidade de '+p.pac+'/20.';}
+ const {strong,weak}=opponentPlan([x],{starters:ours});
+ const edge=[...strong,...weak].sort((a,b)=>Math.abs(b.diff)-Math.abs(a.diff))[0];
+ if(edge){
+  score+=Math.min(6,Math.abs(edge.diff));
+  reason=(edge.diff>0?'Ameaça a confirmar':'Oportunidade a confirmar')+' · '+LABELS[edge.k]+' '+p[edge.k]+'/20. '+edge.own.name+' tem '+edge.own[edge.q]+'/20 de '+LABELS[edge.q].toLowerCase()+'. '+edge.tip;
+ }
  return {x,score,reason};
 }
 export function priorities(list,selection,observed={}){

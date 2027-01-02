@@ -1,3 +1,4 @@
+import {opponentPlan} from './opponent-plan.js';
 import {priorities} from './scout-priority.js';
 import {scopeOf,validRequest,readRival} from './rival-read.js';
 const RIVAL_REQUEST='rjp_tm_rival_request';
@@ -491,6 +492,21 @@ function updateRivalProfile(key,data){
  }catch(err){notify(err.message,true);}
 }
 
+function opponentBrief(slots,selection,estimated){
+ const plan=opponentPlan(slots,selection);
+ if(!plan.total)return '';
+ const heading='<h3>Pontos fortes e fracos do adversário</h3>';
+ if(!plan.evaluated)return heading+'<p>Faltam posições ou atributos para comparar os dois onzes. Consulta as fichas prioritárias.</p>';
+ function block(title,rows){
+  const entry=r=>`<p><b>${safe(r.x.player.name)} · ${safe(POSITION_NAMES[r.x.position])}</b><br>
+   ${safe(LABELS[r.k])} ${r.x.player[r.k]}/20 contra ${safe(r.own.name)} · ${safe(LABELS[r.q])} ${r.own[r.q]}/20.<br>${safe(r.tip)}</p>`;
+  return `<h3>${title}</h3>${rows.slice(0,2).map(entry).join('')||'<p>Sem vantagem clara nos atributos comparados.</p>'}
+   ${rows.length>2?`<details><summary>Ver mais ${rows.length-2}</summary>${rows.slice(2).map(entry).join('')}</details>`:''}`;
+ }
+ return `${heading}<p class="tiny">${estimated?'Onze estimado pela RJP':'Onze previsto no TM'} · ${plan.evaluated} de ${plan.total} jogadores de campo comparados. Diferença mínima de 3/20 nos duelos possíveis. Um jogador pode destacar-se num atributo e perder noutro.</p>
+ ${plan.patterns.map(g=>`<p><b>${g[0].sector} rival · ${g[0].diff>0?'vantagem':'fragilidade'} em ${safe(LABELS[g[0].k].toLowerCase())}</b><br>${g.map(r=>safe(r.x.player.name)+' ('+r.x.player[r.k]+'/20)').join(' · ')}</p>`).join('')}
+ ${block('A neutralizar',plan.strong)}${block('A explorar',plan.weak)}`;
+}
 function duelPanel(selection,rival,edit=false){
  const op=db.opponent;
  if(db.demo)return '';
@@ -505,7 +521,9 @@ function duelPanel(selection,rival,edit=false){
  const opponents=list.length?list.filter(x=>x.position):rivals(pool,preview,pool.length?probable:null);
  const rows=flankReport(selection,opponents,manual,db.matchHistory,db.players);
  const label=k=>k==='L'?'esquerda':'direita';
- return `<section class="panel">${profileGuide(op,list,edit,pool,selection,preview)}<h2>Duelos nas alas · ${safe(op.name)}</h2>
+ return `<section class="panel">${profileGuide(op,list,edit,pool,selection,preview)}
+ ${opponentBrief(list.length?list:pool.length&&!preview?probable?.starters||[]:[],selection,!list.length)}
+ <h2>Duelos nas alas · ${safe(op.name)}</h2>
  <p class="tiny">Formação RJP · ${safe(selection?.name||'sem onze elegível')}. Uma diferença de 3 pontos em 20 sinaliza um possível desequilíbrio. Os lados são estimados até confirmação.</p>
  ${rows.map(r=>{
  const a=r.slot?.player,b=r.threat?.player,c=r.swap?.p;
