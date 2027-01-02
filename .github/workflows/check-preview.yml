@@ -1,11 +1,14 @@
-name: Validar perfis
+name: Validar OTA 2.1.12
 on:
   push:
-    branches: ['profile-2.1.12']
+    branches: ['validate-ota-2.1.12']
 permissions:
   contents: read
+concurrency:
+  group: tm-ota-validation
+  cancel-in-progress: false
 jobs:
-  test:
+  validate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,8 +17,42 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Confirmar versão pretendida
+        run: node -e "if(require('./package.json').version !== '2.1.12') process.exit(1)"
       - run: npm install
       - run: npm test
-      - run: npm run build
-      - run: grep -rFq --include="*.js" "Perfis do adversário" dist
-      - run: grep -rFq --include="*.js" "Ler perfil no TM" dist
+      - name: Build OTA
+        env:
+          VITE_APP_VERSION: '2.1.12'
+        run: |
+          npm run build
+          test -f dist/index.html
+          grep -rFq --include="*.js" "Perfis do adversário" dist
+          grep -rFq --include="*.js" "Ler perfil no TM" dist
+          grep -rFq --include="*.js" "Duelos no centro" dist
+          grep -rFq --include="*.js" "Duelos nas alas" dist
+          grep -rFq --include="*.js" "Decisões para o próximo onze" dist
+          grep -rFq --include="*.js" "Relatório da minha equipa" dist
+          grep -rFq --include="*.js" "Conselhos para o próximo jogo" dist
+          grep -rFq --include="*.js" "Antevisão guardada" dist
+          grep -rFq --include="*.js" "quando captaste a página" dist
+          grep -rFq --include="*.js" "Copiar texto capturado" dist
+          grep -rFq --include="*.js" "Onzes previstos" dist
+          grep -rFq --include="*.js" "O jogo ainda estava a carregar" dist
+          (cd dist && zip -qr ../tm-ota-2.1.12.zip .)
+          unzip -tq tm-ota-2.1.12.zip
+          unzip -q tm-ota-2.1.12.zip -d /tmp/candidate
+          diff -qr dist /tmp/candidate
+          sha256sum tm-ota-2.1.12.zip
+      - name: Validar manifesto e pacote em produção
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/ota/manifest.json?run=$GITHUB_RUN_ID" -o /tmp/live.json
+          diff <(jq -S . ota/manifest.json) <(jq -S . /tmp/live.json)
+          jq -e '.appId=="pt.rjp.tmtactics" and .version=="2.1.11"' /tmp/live.json
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/ota-2.1.11/tm-ota-2.1.11.zip"
+          test "$(jq -r .url /tmp/live.json)" = "$url"
+          curl -fsSL --retry 3 "$url" -o /tmp/live.zip
+          echo "$(jq -r .checksum /tmp/live.json)  /tmp/live.zip" | sha256sum -c -
+          unzip -tq /tmp/live.zip
+          unzip -Z1 /tmp/live.zip | grep -Fx index.html
