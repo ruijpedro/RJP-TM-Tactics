@@ -1,6 +1,9 @@
 name: Publicar OTA 2.1.12
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['package.json']
 permissions:
   contents: write
 concurrency:
@@ -58,3 +61,10 @@ jobs:
           jq -n --arg url "$url" --arg checksum "$checksum" '{appId:"pt.rjp.tmtactics",version:"2.1.12",url:$url,checksum:$checksum}' > /tmp/manifest.json
           sha=$(gh api "repos/$repo/contents/ota/manifest.json?ref=main" --jq .sha)
           gh api --method PUT "repos/$repo/contents/ota/manifest.json" -f branch=main -f message="Publicar OTA 2.1.12" -f sha="$sha" -f content="$(base64 -w0 /tmp/manifest.json)"
+
+          unzip -tq /tmp/verified.zip
+          for i in {1..10}; do
+            curl -fsSL --retry 2 "https://raw.githubusercontent.com/$repo/main/ota/manifest.json?run=$GITHUB_RUN_ID-$i" -o /tmp/public.json && diff <(jq -S . /tmp/manifest.json) <(jq -S . /tmp/public.json) && { echo 'Manifesto público confirmado'; exit 0; }
+            sleep 5
+          done
+          exit 1
