@@ -11,7 +11,8 @@ export function profiles(preview,roster){
  if(!preview?.predicted||![0,1].includes(preview.side))return [];
  const side=1-preview.side,ids=identify(preview.predicted,roster).sides[side].ids;
  return preview.predicted.sides[side].starters.flatMap((line,i)=>{
-  const [role,name]=line.split(' · ');
+  const [rawRole,name]=line.split(' · ');
+  const role=rawRole==='DM'?'MD':rawRole;
   if(!name||!groups[role]||role==='GR')return [];
   const key=i+'|'+line;
   const stored=preview.observed?.[key];

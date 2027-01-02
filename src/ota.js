@@ -4,7 +4,7 @@ import {CapacitorUpdater} from '@capgo/capacitor-updater';
 // Manual pilot. Existing push, Firebase, D1 and alert storage are untouched.
 const URL=(import.meta.env.VITE_OTA_MANIFEST_URL||'https://raw.githubusercontent.com/ruijpedro/RJP-TM-Tactics/main/ota/manifest.json').trim();
 const APP='pt.rjp.tmtactics';
-const VERSION=(import.meta.env.VITE_APP_VERSION||'2.1.12').trim();
+const VERSION=(import.meta.env.VITE_APP_VERSION||'2.1.13').trim();
 export const APP_VERSION=VERSION;
 function parts(s){return /^\d+\.\d+\.\d+$/.test(s||'')?s.split('.').map(Number):null}
 function isNewer(candidate,current){
@@ -17,12 +17,18 @@ export async function confirmOtaReady(){
  if(!Capacitor.isNativePlatform())return;
  await CapacitorUpdater.notifyAppReady();
 }
-export async function checkOtaUpdate(){
+function freshManifest(){
+ const url=new globalThis.URL(URL);
+ url.searchParams.set('rjp_check',String(Date.now()));
+ return fetch(url.href,{cache:'no-store'});
+}
+export async function checkOtaUpdate(onVersion){
  if(!Capacitor.isNativePlatform())throw Error('OTA apenas disponível na APK Android.');
- const r=await fetch(URL,{cache:'no-store'});
+ const r=await freshManifest();
  if(!r.ok)throw Error(`Manifesto HTTP ${r.status}`);
  const m=await r.json();
  if(m.appId!==APP||!parts(m.version))throw Error('Manifesto OTA inválido.');
+ if(typeof onVersion==='function')onVersion(m.version);
  if(!isNewer(m.version,VERSION))return null;
  if(typeof m.url!=='string'||!/^https:\/\/(?:github\.com|objects\.githubusercontent\.com)\//.test(m.url))throw Error('URL OTA inválido.');
  if(typeof m.checksum!=='string'||!/^[a-fA-F0-9]{64}$/.test(m.checksum))throw Error('Checksum SHA-256 OTA em falta ou inválido.');
@@ -37,7 +43,7 @@ export async function installOtaUpdate(m){
 }
 
 export async function getOtaVersionStatus(){
- const r=await fetch(URL,{cache:'no-store'});
+ const r=await freshManifest();
  if(!r.ok)throw Error('Não foi possível consultar a versão publicada (HTTP '+r.status+').');
  const m=await r.json();
  if(m.appId!==APP||!parts(m.version))throw Error('Manifesto OTA inválido.');

@@ -1,3 +1,4 @@
+import {priorities} from './scout-priority.js';
 import {scopeOf,validRequest,readRival} from './rival-read.js';
 const RIVAL_REQUEST='rjp_tm_rival_request';
 import {profiles,profileFields,saveProfile,central,deadBalls} from './matchups.js';
@@ -430,27 +431,31 @@ function reviewRival(key,input){
  form.querySelector('textarea').value='';
  notify('Confirma o nome, a posição e os valores antes de guardar.');
 }
-function profileGuide(op,list,edit,pool){
- const pending=list.filter(x=>x.missing.length&&!x.later);
- const item=pending[0];
- const open='<button type="button" class="btn primary" data-action="openTMRival">Abrir TM para ver o perfil</button>';
+function profileGuide(op,list,edit,pool,selection,preview){
  if(state.rivalCandidate)return '<p>Confirma o plantel capturado na secção «Previsão do onze adversário» abaixo.</p>';
  const club=!pool.length&&db.profileSkip!==op.name;
- const request=club?`<p>Abre o perfil de <b>${safe(op.name)}</b> no TM e consulta o plantel. Se aparecer «Plantel rival», importa-o para preencher os atributos disponíveis.</p>
- ${open}<button type="button" class="btn" data-action="skipClub">Continuar sem plantel</button>`:'';
- if(!list.length)return request||(!pool.length?open:'');
+ const request=club?`<details><summary>Importar plantel rival (opcional)</summary><p>Abre ${safe(op.name)} e toca em «⇩ Plantel rival». Se falhar, consulta as fichas indicadas abaixo.</p>
+ <button type="button" class="btn" data-action="openTMRival">Abrir TM para ver o perfil</button><button type="button" class="btn" data-action="skipClub">Continuar sem plantel</button></details>`:'';
+ if(!list.length)return `<p>Para identificar os jogadores prioritários, importa a antevisão com os onzes previstos e confirma o lado da tua equipa.</p><button class="btn" data-action="openImportPreview">Importar</button>${request}`;
+ const queue=priorities(list,selection,preview?.observed);
+ const item=queue[0]?.x;
  const missing=item?.missing.map(k=>k==='position'?'posição e lado':LABELS[k]).join(', ');
- const next=item?`<p><b>Consulta ${safe(item.player.name)}</b> · falta confirmar ${safe(missing)}. ${item.role==='A'?'Ajuda a escolher a marcação dos centrais.':item.role==='D'?'Ajuda a encontrar espaço para os teus avançados.':'Ajuda a avaliar a cobertura no meio-campo e nas alas.'}</p>`:'';
- if(!edit)return `${request}${next}${item?'<button class="btn" data-tab="adversario">Registar perfil</button>':''}`;
+ const next=item?`<h3>Fichas prioritárias · ${queue.length} por consultar</h3>
+ <p><b>Consulta ${safe(item.player.name)}</b> · ${safe(missing)}<br>${safe(queue[0].reason)}</p>
+ <small>${queue.length>1?'A seguir · '+queue.slice(1).map(c=>safe(c.x.player.name)).join(' · '):'Último pedido prioritário'}</small>
+ <p class="tiny">Seleção pelo onze previsto, pelos duelos possíveis e pelos dados disponíveis. Sem atributos, a prioridade é apenas tática.</p>`:
+ '<p>Sem novos pedidos prioritários. Podes rever fichas parciais ou adiadas em Adversário.</p>';
+ if(!edit)return `${next}<button class="btn" data-tab="adversario">${item?'Registar perfil':'Rever perfis'}</button>${request}`;
  const fields=x=>[...new Set(x.options.flatMap(profileFields))];
- return `<section><h3>Perfis do adversário</h3>${request}
- <small>${list.filter(x=>!x.missing.length).length} de ${list.length} jogadores de campo com dados suficientes · ${pending.length} pendentes</small>
- ${next}
- <p class="tiny">No TM, procura o clube e abre o jogador. Regressa aqui para confirmar o lado e os valores visíveis. Deixa em branco os desconhecidos.</p>
- ${[...list].sort((a,b)=>Number(b===item)-Number(a===item)).map(x=>`<details ${x===item?'open':''}><summary>${safe(x.player.name)} · ${x.later?'adiado':x.missing.length?'por completar':'revisto'}</summary>
+ const ordered=[...queue.map(c=>c.x),...list.filter(x=>!queue.some(c=>c.x===x))];
+ return `<section><h3>Perfis do adversário</h3>
+ <small>${list.filter(x=>!x.missing.length).length} de ${list.length} jogadores de campo com dados suficientes · até 3 pedidos por jogo</small>
+ ${next}${request}
+ <p class="tiny">No plantel do TM, toca no nome para ver a ficha. Podes preencher só os valores visíveis e deixar os restantes em branco.</p>
+ ${ordered.map((x,i)=>`<details ${x===item?'open':''}><summary>${safe(x.player.name)} · ${x.later?'adiado':!x.missing.length?'revisto':preview?.observed?.[x.key]?.position?'parcial':i<queue.length?'prioritário':'opcional'}</summary>
  <form class="rivalProfile" data-key="${safe(x.key)}">
  <button class="btn" type="button" data-action="readRivalTM">Ler perfil no TM</button>
- <p class="tiny">Abre o jogador e toca em «⇩ Importar perfil do jogador». Se o botão não aparecer, copia apenas este perfil e cola abaixo.</p>
+ <p class="tiny">Se aparecer «⇩ Importar perfil do jogador», usa-o. Caso contrário, preenche os campos ou cola o texto da ficha.</p>
  <label>Nome na primeira linha e um atributo por linha<textarea maxlength="25000" placeholder="Nome do jogador&#10;Velocidade 15&#10;Força 12"></textarea></label>
  <button class="btn" type="button" data-action="pasteRival">Analisar perfil colado</button>
  <p><output aria-live="polite"></output></p>
@@ -477,6 +482,7 @@ function updateRivalProfile(key,data){
  const list=profiles(e,db.rivalTeam===db.opponent.name?db.rivalRoster:[]);
  try{
   localStorage.removeItem(RIVAL_REQUEST);
+  if(!data.later&&!profileFields(data.position).some(k=>data[k]))throw Error('Indica pelo menos um atributo da posição ou escolhe «Ver mais tarde».');
   saveProfile(e,list.find(x=>x.key===key),data);
   db.profileSkip=db.opponent.name;
   persist();render();
@@ -499,7 +505,7 @@ function duelPanel(selection,rival,edit=false){
  const opponents=list.length?list.filter(x=>x.position):rivals(pool,preview,pool.length?probable:null);
  const rows=flankReport(selection,opponents,manual,db.matchHistory,db.players);
  const label=k=>k==='L'?'esquerda':'direita';
- return `<section class="panel">${profileGuide(op,list,edit,pool)}<h2>Duelos nas alas · ${safe(op.name)}</h2>
+ return `<section class="panel">${profileGuide(op,list,edit,pool,selection,preview)}<h2>Duelos nas alas · ${safe(op.name)}</h2>
  <p class="tiny">Formação RJP · ${safe(selection?.name||'sem onze elegível')}. Uma diferença de 3 pontos em 20 sinaliza um possível desequilíbrio. Os lados são estimados até confirmação.</p>
  ${rows.map(r=>{
  const a=r.slot?.player,b=r.threat?.player,c=r.swap?.p;
@@ -1702,8 +1708,12 @@ document.addEventListener('click',async e=>{
  if(!e.target.closest('#otaCheck')||otaBusy)return;
  if(!isNative){location.reload();return;}
  otaBusy=true;
- try{const update=await checkOtaUpdate();if(!update){notify('Aplicação atualizada.');return;}
- if(confirm('Instalar atualização '+update.version+'?')){persist();await installOtaUpdate(update);}
+ try{
+ let latest='';
+ const update=await checkOtaUpdate(v=>{latest=v;});
+ const versions='Instalada '+APP_VERSION+' · Publicada '+latest;
+ if(!update){notify(versions+' · Sem atualização disponível.');return;}
+ if(confirm(versions+'\nInstalar atualização '+update.version+'?')){persist();await installOtaUpdate(update);}
  }catch(err){notify('OTA: '+err.message,true);}finally{otaBusy=false;}
 });
 if(isNative)confirmOtaReady().catch(err=>console.warn('OTA readiness',err));

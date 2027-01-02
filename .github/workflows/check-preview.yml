@@ -1,7 +1,7 @@
-name: Validar perfis
+name: Validar prioridades
 on:
   push:
-    branches: ['profile-2.1.12']
+    branches: ['scout-2.1.13']
 permissions:
   contents: read
 jobs:
@@ -18,4 +18,5 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: grep -rFq --include="*.js" "Perfis do adversário" dist
+      - run: grep -rFq --include="*.js" "Fichas prioritárias" dist
       - run: grep -rFq --include="*.js" "Ler perfil no TM" dist
