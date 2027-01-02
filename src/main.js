@@ -1,3 +1,4 @@
+import {coach} from './coach.js';
 import {percent,reviewFitness,planFitness} from './fitness-review.js';
 import {labels as postLabels,advice as postAdvice,suggestions,confirmedStats} from './post-analysis.js';
 import {identify,scout,compareXI,linkedPreview,snapshot} from './preview-scout.js';
@@ -69,7 +70,7 @@ function render(){
  <header class="topbar"><div class="brand"><img src="./icons/icon.svg" alt=""/><div><strong>RJP TM <em>TACTICS</em></strong><small>ASSISTENTE DE TREINADOR · V${safe(APP_VERSION)}</small></div></div><button class="top-action" id="otaCheck" title="Verificar atualização">↻ Atualizar</button><button class="top-action" data-action="openTM" title="Abrir Trophy Manager">↗ <span>Jogar TM</span></button></header>
  <main class="main">
   <section class="topnote ${db.demo?'demo':'real'}"><span class="dot"></span>${db.demo?'MODO DEMONSTRAÇÃO — 23 jogadores fictícios':safe(db.club||'PLANTEL IMPORTADO')+' · '+db.players.length+' jogadores'}<span class="small">${db.demo?'Importa o teu plantel real para obter recomendações úteis.':db.updated?'Atualizado '+new Date(db.updated).toLocaleString('pt-PT'):''}</span></section>
-  ${state.tab==='analise'?renderAnalysis(selection,result):state.tab==='clube'?renderClubPanel(result):state.tab==='plantel'?renderSquad():state.tab==='director'?renderDirector():state.tab==='comparar'?renderCompare():state.tab==='taticas'?renderTactics():state.tab==='desenvolver'?renderDevelopment():state.tab==='adversario'?renderOpponent(result,selection):state.tab==='resultados'?renderOwnMatches(result):state.tab==='investir'?renderInvestments():state.tab==='importar'?renderImportHub():renderSettings()}
+  ${state.tab==='analise'?renderAnalysis(selection,result):state.tab==='clube'?renderClubPanel(result):state.tab==='plantel'?renderSquad():state.tab==='director'?renderDirector():state.tab==='comparar'?renderCompare():state.tab==='taticas'?renderTactics():state.tab==='desenvolver'?renderDevelopment():state.tab==='adversario'?renderOpponent(result,selection):state.tab==='resultados'?renderOwnMatches(result,selection):state.tab==='investir'?renderInvestments():state.tab==='importar'?renderImportHub():renderSettings()}
  </main>
  <nav class="bottom-nav" aria-label="Menu"><button class="${state.tab==='analise'?'active':''}" data-tab="analise"><b>▦</b>Análise</button><button class="${state.tab==='clube'?'active':''}" data-tab="clube"><b>◈</b>Clube</button><button class="${state.tab==='plantel'?'active':''}" data-tab="plantel"><b>♟</b>Plantel</button><button class="${state.tab==='importar'?'active':''}" data-tab="importar"><b>⇩</b>Importar TM</button><button class="${state.tab==='comparar'?'active':''}" data-tab="comparar"><b>⇄</b>Comparar</button><button class="${state.tab==='taticas'?'active':''}" data-tab="taticas"><b>▤</b>Táticas</button><button class="${state.tab==='desenvolver'?'active':''}" data-tab="desenvolver"><b>↗</b>Treino +</button><button class="${state.tab==='director'?'active':''}" data-tab="director"><b>◆</b>Diretor</button><button class="${state.tab==='investir'?'active':''}" data-tab="investir"><b>€</b>Mercado</button><button class="${state.tab==='adversario'?'active':''}" data-tab="adversario"><b>◉</b>Adversário</button><button class="${state.tab==='definicoes'?'active':''}" data-tab="definicoes"><b>⚙</b>Opções</button></nav>
  <div id="toast" class="toast hidden" role="status"></div>
@@ -143,7 +144,7 @@ function renderAnalysis(selected,all){
  const availability=availabilitySummary(db.players);
  return `
  ${unknown?`<section class="panel quota-alert"><b>⚠ Nacionalidades por confirmar: ${unknown}</b><p>As recomendações são provisórias até completares a nacionalidade ou a classificação de cada jogador no separador Plantel. Não consideramos os desconhecidos como estrangeiros nesta simulação.</p><button class="btn" data-tab="plantel">Classificar jogadores →</button></section>`:''}
- ${nextGame()}
+ ${nextGame(false,selected)}
  ${renderFormWatchlist()}
  <section class="hero"><div class="eyebrow">MOTOR DE DECISÃO · NÃO OFICIAL TM</div><h1>O teu melhor <span>onze</span></h1><p>Comparação de ${all.length} formações, com atribuição global dos jogadores a cada posição.</p><div class="hero-stats"><div><small>Formação recomendada</small><strong>${safe(all[0].name)}</strong></div><div><small>Índice da formação</small><strong>${num(all[0].average)} <sup>/100</sup></strong></div><div><small>Disponíveis</small><strong>${availability.available}</strong></div></div><p class='tiny'>Plantel ${availability.total} · indisponíveis: ${availability.lesionado} por lesão, ${availability.suspenso} por suspensão, ${availability.excluido} excluídos. A contagem segue a mesma regra do onze.</p></section>
  <section class="panel"><div class="section-head"><div><h2>Onze ideal</h2><p>Otimização por qualidade, adaptação, rotina, condição e limite de estrangeiros</p></div></div>
@@ -412,7 +413,31 @@ function reportPlayers(r){
  }).join('')||'<p>Sem notas associadas com segurança. Confirma o plantel e o texto importado.</p>'}`;
 }
 
-function nextGame(full=false){
+function coachingPanel(selection){
+ if(db.demo||!db.matchHistory.length)return '';
+ const rows=coach(db.matchHistory,db.players,selection);
+ if(!rows.length)return '';
+ const renderRow=x=>{
+ const a=x.alternative;
+ return `<div style="padding:12px 0;border-top:1px solid #ffffff26">
+ <b>${safe(x.p.name)} · ${safe(x.pos||'posição por confirmar')}</b>
+ <p>${safe(x.action)}</p>
+ <small>Condição no plantel · ${x.fitness==null?'desconhecida':x.fitness+'%'}${x.values.length?' · Média '+num(x.average)+'/10 ('+x.values.length+')':''}</small>
+ ${x.values.length?`<p class="tiny">Notas da mais antiga à mais recente · ${x.values.slice().reverse().map(v=>num(v)).join(' → ')}</p>`:''}
+ ${x.skill?`<p>Treino para ${safe(x.pos)} · ${safe(x.skill.name)} (${x.skill.value}/20)</p>`:''}
+ ${a?`<p>Banco · ${safe(a.p.name)} · ${a.fitness==null?'condição por confirmar':a.fitness+'%'} · ${x.delta>=0?'+':''}${num(x.delta)} pontos no índice RJP para esta posição.</p>
+ <button type="button" class="btn" data-action="compareLowForm" data-playerid="${safe(x.p.id)}" data-candidateid="${safe(a.p.id)}" data-position="${safe(x.pos)}">Comparar com ${safe(a.p.name)}</button>`:x.slot&&x.priority>=3?'<p>Sem alternativa disponível e compatível no banco proposto.</p>':''}
+ </div>`;
+ };
+ const urgent=rows.filter(x=>x.priority>=3),others=rows.filter(x=>x.priority<3);
+ return `<h3>Decisões para o próximo onze</h3>
+ <p class="tiny">${safe(selection?.name||'Sem onze elegível')} · até cinco notas confirmadas. Confirma se o plantel está atualizado. Os limiares de 85% de condição e 30 minutos são critérios de rotação da RJP.</p>
+ ${urgent.map(renderRow).join('')||'<p>Sem alertas prioritários nos dados disponíveis.</p>'}
+ ${others.length?`<details><summary>Forma e treino individual (${others.length})</summary>${others.map(renderRow).join('')}</details>`:''}
+ <p class="tiny">Treino sugerido pelo peso do atributo na posição e pela diferença para 12/20. As sugestões não alteram a equipa no TM.</p>`;
+}
+
+function nextGame(full=false,selection){
  const [m,previous]=db.matchHistory;
  if(!m)return '';
  const r=m.reportEvidence;
@@ -420,6 +445,7 @@ function nextGame(full=false){
  <p>${safe(m.date)} · ${safe(m.opponent)} · ${safe(m.venue)} · ${m.gf}–${m.ga}</p>
  <ul>${postAdvice(m,previous).map(t=>`<li>${safe(t)}</li>`).join('')}</ul>
  <p class="tiny">Sugestões com base nos jogos registados. Confirma o contexto da partida e a disponibilidade dos jogadores no TM.</p>
+ ${coachingPanel(selection)}
  ${full?ownReport(m):''}
  ${full?'':'<button class="btn" data-tab="resultados">Consultar relatório e notas</button>'}</section>`;
 }
@@ -454,7 +480,7 @@ function renderSavedReportEvidence(match){
  return `<details class="match-report-evidence"><summary>Relatório da minha equipa</summary>${ownReport(match)}</details>`;
 }
 /** Jogos da própria equipa, independentes do observador de adversários. */
-function renderOwnMatches(formations){
+function renderOwnMatches(formations,selection){
  const summary=ownMatchSummary(db.matchHistory,{venue:state.reviewVenue,opponentLevel:state.reviewLevel});
  const today=new Date().toISOString().slice(0,10);
  const options=Object.keys(combinedFormations(db.formations));
@@ -471,7 +497,7 @@ function renderOwnMatches(formations){
  return `<section class="panel"><div class="section-head"><div><h1>Resultados reais</h1><p>Histórico da tua equipa e desempenho observado por formação.</p></div><button class="btn" data-tab="analise">← Análise</button></div>
   <div class="match-kpis"><div><small>Jogos na seleção</small><b>${summary.total.games} / ${summary.allTotal.games}</b></div><div><small>V / E / D</small><b>${summary.total.wins} / ${summary.total.draws} / ${summary.total.losses}</b></div><div><small>Pontos/jogo</small><b>${value(summary.total.ppg)}</b></div><div><small>Golos +/−</small><b>${summary.total.gf} / ${summary.total.ga}</b></div></div>
   <p class="tiny">${summary.classification.known} adversários classificados · ${summary.classification.unknown} por classificar. Os resultados são introduzidos ou importados e confirmados por ti.</p></section>
-  ${nextGame(true)}
+  ${nextGame(true,selection)}
   ${renderPlayerFormEvolution()}
   <section class="panel"><div class="section-head"><div><h2>Importar relatório pós-jogo</h2><p>Os relatórios e a captura do TM estão no separador Importar TM.</p></div><button class="btn primary" data-action="openImportPost">⇩ Importar Pós-jogo</button></div></section>
   <section class="panel"><h2>Registar jogo terminado</h2><form id="ownMatchForm">

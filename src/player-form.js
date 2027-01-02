@@ -58,7 +58,7 @@ export function playerFormHistory(matches,playerId){
 export function assessPlayerForm(matches,playerId,{threshold=5}={}){
  const rows=playerFormHistory(matches,playerId);
  const lastTwo=rows.slice(0,2);
- const alert=lastTwo.length===2&&lastTwo.every(x=>x.rating<threshold);
+ const alert=lastTwo.length===2&&lastTwo.every(x=>x.rating<threshold&&(x.minutes??90)>=30);
  const avg=rows.length?rows.reduce((n,x)=>n+x.rating,0)/rows.length:null;
  const all=Array.isArray(matches)?matches:[];
  const betweenAndNewer=lastTwo.length===2?all.filter(m=>{

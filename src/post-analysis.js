@@ -53,7 +53,7 @@ export function advice(m,previous){
  if(target>=5&&m.gf===0)tips.push('Criaste '+target+' remates à baliza sem marcar. Revê os finalizadores antes de mudar a formação.');
  for(const r of m.playerRatings||[]){
   const before=previous?.playerRatings?.find(x=>x.playerId===r.playerId);
-  if(r.rating<5&&before?.rating<5)tips.push(r.playerName+' teve '+before.rating+' e '+r.rating+' nos dois últimos jogos registados. Compara uma alternativa da mesma posição antes de o manter no onze.');
+  if(r.rating<5&&before?.rating<5&&(r.minutes??90)>=30&&(before.minutes??90)>=30)tips.push(r.playerName+' teve '+before.rating+' e '+r.rating+' nos dois últimos jogos registados. Compara uma alternativa da mesma posição antes de o manter no onze.');
  }
  if(!tips.length&&m.ga>=3)tips.push('Sofreste '+m.ga+' golos. Revê como surgiram antes de decidir entre reforçar o meio-campo e alterar a defesa.');
  if(!tips.length&&m.gf>m.ga)tips.push('Mantém o onze vencedor como referência e confirma a condição física e as suspensões antes de repetir a equipa.');

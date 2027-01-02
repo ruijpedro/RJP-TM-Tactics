@@ -28,6 +28,7 @@ jobs:
         run: |
           npm run build
           test -f dist/index.html
+          grep -rFq --include="*.js" "Decisões para o próximo onze" dist
           grep -rFq --include="*.js" "Relatório da minha equipa" dist
           grep -rFq --include="*.js" "Conselhos para o próximo jogo" dist
           grep -rFq --include="*.js" "Antevisão guardada" dist
