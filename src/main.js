@@ -1,3 +1,4 @@
+import {flankReport,rivals} from './duels.js';
 import {coach} from './coach.js';
 import {percent,reviewFitness,planFitness} from './fitness-review.js';
 import {labels as postLabels,advice as postAdvice,suggestions,confirmedStats} from './post-analysis.js';
@@ -144,6 +145,7 @@ function renderAnalysis(selected,all){
  const availability=availabilitySummary(db.players);
  return `
  ${unknown?`<section class="panel quota-alert"><b>⚠ Nacionalidades por confirmar: ${unknown}</b><p>As recomendações são provisórias até completares a nacionalidade ou a classificação de cada jogador no separador Plantel. Não consideramos os desconhecidos como estrangeiros nesta simulação.</p><button class="btn" data-tab="plantel">Classificar jogadores →</button></section>`:''}
+ ${duelPanel(selected)}
  ${nextGame(false,selected)}
  ${renderFormWatchlist()}
  <section class="hero"><div class="eyebrow">MOTOR DE DECISÃO · NÃO OFICIAL TM</div><h1>O teu melhor <span>onze</span></h1><p>Comparação de ${all.length} formações, com atribuição global dos jogadores a cada posição.</p><div class="hero-stats"><div><small>Formação recomendada</small><strong>${safe(all[0].name)}</strong></div><div><small>Índice da formação</small><strong>${num(all[0].average)} <sup>/100</sup></strong></div><div><small>Disponíveis</small><strong>${availability.available}</strong></div></div><p class='tiny'>Plantel ${availability.total} · indisponíveis: ${availability.lesionado} por lesão, ${availability.suspenso} por suspensão, ${availability.excluido} excluídos. A contagem segue a mesma regra do onze.</p></section>
@@ -411,6 +413,37 @@ function reportPlayers(r){
  return `<div style="padding:10px 0"><label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="checkbox" checked name="link_${i}" value="${safe(p.id)}"><b>${playerLine({...row,name:p.name})}</b></label>
  <label>Condição no jogo (%)<input type="number" min="0" max="100" step="0.1" name="fit_${i}" placeholder="Opcional"></label></div>`;
  }).join('')||'<p>Sem notas associadas com segurança. Confirma o plantel e o texto importado.</p>'}`;
+}
+
+function duelPanel(selection,rival,edit=false){
+ const op=db.opponent;
+ if(!op.name||db.demo)return '';
+ const manual=op.flanks?.date===op.date&&op.flanks?.name===op.name?op.flanks:{};
+ const pool=db.rivalTeam===op.name?db.rivalRoster:[];
+ const preview=linkedPreview(op);
+ let probable=rival?.probable;
+ if(pool.length&&!preview&&!rival)probable=predictRival(pool,op.matches,db.formations,{maxForeigners:db.maxForeigners,clubCountry:db.rivalCountry}).probable;
+ const opponents=rivals(pool,preview,pool.length?probable:null);
+ const rows=flankReport(selection,opponents,manual,db.matchHistory,db.players);
+ const label=k=>k==='L'?'esquerda':'direita';
+ return `<section class="panel"><h2>Duelos nas alas · ${safe(op.name)}</h2>
+ <p class="tiny">Formação RJP · ${safe(selection?.name||'sem onze elegível')}. Uma diferença de 3 pontos em 20 sinaliza um possível desequilíbrio. Os lados são estimados até confirmação.</p>
+ ${rows.map(r=>{
+ const a=r.slot?.player,b=r.threat?.player,c=r.swap?.p;
+ return `<h3>A tua ${label(r.side)} · ${label(r.mirror)} rival</h3>
+ ${!a?'<p>Sem cobertura lateral explícita nesta formação. Confirma quem fecha o corredor.</p>':!b?`<p>${safe(a.name)} · falta identificar o adversário e a velocidade.</p>`:r.gap==null?'<p>Falta a velocidade do teu jogador.</p>':`
+ <p><b>${safe(a.name)} (${safe(r.slot.position)}) · ${a.pac}/20</b> contra ${safe(b.name)} · ${b.pac}/20</p>
+ <small>${safe(r.threat.source)} · velocidade${r.risks.length?' · '+safe(r.risks.join(' · ')):''}</small>
+ <p>${r.gap>=3?'Atenção à profundidade. O adversário tem mais '+r.gap+' pontos de velocidade. Evita deixar '+safe(a.name)+' sozinho e pede cobertura ao médio.':r.gap<=-3?'Tens vantagem de velocidade neste duelo. Confirma também a marcação.':'Sem diferença acentuada de velocidade.'}</p>
+ ${c?`<p><b>Experimenta ${safe(c.name)} no lugar de ${safe(a.name)}.</b> Velocidade ${c.pac}/20, marcação ${c.mar}/20, desarme ${c.tac}/20 e condição ${c.condition}%. Variação no índice RJP da posição · ${r.swap.delta>=0?'+':''}${num(r.swap.delta)}/100.</p>
+ <button class="btn" data-action="compareLowForm" data-playerid="${safe(a.id)}" data-candidateid="${safe(c.id)}" data-position="${safe(r.slot.position)}">Comparar os dois</button>`:r.rotation?`<p>Já existe uma proposta de rotação com ${safe(r.rotation.name)}. Confirma se tem velocidade para este duelo.</p>`:r.gap>=3?'<p>Sem troca segura no banco pelos critérios atuais. Prioriza a cobertura.</p>':''}`}
+ ${r.attack?`<p><b>Ataca pela ${label(r.side)}.</b> ${safe(r.attack.wing.name)} (${r.attack.wing.pac}/20) tem vantagem de velocidade sobre ${safe(r.attack.back.name)} (${r.attack.back.pac}/20). Testa passes nas costas do lateral. <small>${safe(r.attack.source)}</small></p>`:''}`;
+ }).join('')}
+ ${edit?`${!pool.length&&db.rivalRoster.length?'<button class="btn" data-action="bindDuelClub">Confirmar clube do plantel guardado</button>':''}
+ <details><summary>Indicar os alas adversários</summary>
+ <p>Escolhe o lado na perspetiva do adversário. Preenche só o que sabes. A observação manual tem prioridade para este jogo.</p>
+ <form id="duelForm">${['R','L'].map(k=>`<label>Ala da ${label(k)} rival<input maxlength="70" name="name${k}" value="${safe(manual[k]?.name||'')}"></label><label>Velocidade (1–20)<input type="number" min="1" max="20" name="pace${k}" value="${safe(manual[k]?.pac||'')}"></label>`).join('')}<button class="btn primary">Guardar observações</button></form></details>`:'<button class="btn" data-tab="adversario">Confirmar alas e plantel rival</button>'}
+ </section>`;
 }
 
 function coachingPanel(selection){
@@ -828,7 +861,7 @@ function renderOpponent(formations,selection){
  const rival=predictRival(db.rivalRoster,op.matches,db.formations,{maxForeigners:db.maxForeigners,clubCountry:db.rivalCountry,preferredFormation:t.formations[0]?.name});
  const strengths=compareWithRival(recommend?.formation||formations[0],rival);
  const rivalPlan=rivalGamePlan(recommend?.formation||formations[0],rival,t);
- return `${tacticalPreview(selection)}<section class="panel"><div class="section-head"><div><h2>Antevisão do próximo jogo</h2><p>O Preview e a importação estão centralizados no separador Importar TM.</p></div><button class="btn primary" data-action="openImportPreview">⇩ Importar</button></div></section><section class="panel"><div class="section-head"><div><h1>◉ Observador de adversários</h1><p>Prepara o próximo jogo sem alterar nada no Trophy Manager.</p></div></div>
+ return `${duelPanel(selection,rival,true)}${tacticalPreview(selection)}<section class="panel"><div class="section-head"><div><h2>Antevisão do próximo jogo</h2><p>O Preview e a importação estão centralizados no separador Importar TM.</p></div><button class="btn primary" data-action="openImportPreview">⇩ Importar</button></div></section><section class="panel"><div class="section-head"><div><h1>◉ Observador de adversários</h1><p>Prepara o próximo jogo sem alterar nada no Trophy Manager.</p></div></div>
  <div class="opponent-summary"><div><small>Próximo adversário</small><strong>${safe(op.name)||'Ainda por definir'}</strong></div><div><small>Jogos analisados</small><strong>${t.n} / 15</strong></div><div><small>Confiança</small><strong>${safe(t.confidence)}</strong></div></div>
  <div class="form-grid"><label>Nome do adversário<input id="opponentName" maxlength="110" value="${safe(op.name)}" placeholder="Clube adversário" /></label><label>Data do próximo jogo<input id="opponentDate" type="date" value="${safe(op.date)}" /></label><label>O próximo jogo é<select id="opponentVenue">${optionsHtml(['casa','fora'],op.venue)}</select></label></div>
  <label class="form-label">Observações adicionais (ex.: jogador perigoso, ausências, ponto fraco)<textarea id="opponentNotes" rows="2" maxlength="350">${safe(op.notes)}</textarea></label>
@@ -885,7 +918,7 @@ function bindOpponentFile(){const rivalFile=$('rivalImportFile');if(rivalFile)ri
  });const element=$('opponentImportFile');if(!element)return;element.addEventListener('change',async event=>{
  const file=event.target.files?.[0];if(!file)return;
  try{if(file.size>200000)throw new Error('Ficheiro demasiado grande (200 KB).');
- const data=JSON.parse(await file.text());const imported=normalizeOpponent(data.opponent||data);const sameClub=imported.name&&db.opponent.name&&imported.name.toLocaleLowerCase('pt-PT')===db.opponent.name.toLocaleLowerCase('pt-PT');db.opponent=imported;db.rivalRoster=Array.isArray(data.rivalRoster)&&data.rivalRoster.length?normalizeRoster(data.rivalRoster):(sameClub?db.rivalRoster:[]);db.rivalCountry=String(data.rivalCountry||(sameClub?db.rivalCountry:'')).trim().toLowerCase().slice(0,12);
+ const data=JSON.parse(await file.text());const imported=normalizeOpponent(data.opponent||data);const sameClub=imported.name&&db.opponent.name&&imported.name.toLocaleLowerCase('pt-PT')===db.opponent.name.toLocaleLowerCase('pt-PT');db.opponent=imported;db.rivalTeam='';db.rivalRoster=Array.isArray(data.rivalRoster)&&data.rivalRoster.length?normalizeRoster(data.rivalRoster):(sameClub?db.rivalRoster:[]);db.rivalCountry=String(data.rivalCountry||(sameClub?db.rivalCountry:'')).trim().toLowerCase().slice(0,12);
  persist();render();notify('Adversário importado e relatório atualizado.');
  }catch(error){notify(`Erro a importar adversário: ${error.message}`,true);}finally{event.target.value='';}
 });}
@@ -1254,11 +1287,17 @@ function onClick(e){const el=e.target.closest('[data-action],[data-tab],[data-fo
  if(action==='openTM'){localStorage.removeItem(TM_CAPTURE_KEY);openTM();return;}
  if(action==='openTMRival'){localStorage.removeItem(TM_CAPTURE_KEY);openTM('home');return;}
  if(action==='cancelRival'){state.rivalCandidate=null;render();return;}
+ if(action==='bindDuelClub'){
+  if(db.opponent.name&&confirm('Confirmas que o plantel guardado pertence a '+db.opponent.name+'? Exemplos: '+db.rivalRoster.slice(0,4).map(p=>p.name).join(', '))){
+   db.rivalTeam=db.opponent.name;persist();render();
+  }
+  return;
+ }
  if(action==='acceptRival'){
   if(!db.opponent.name){notify('Confirma primeiro o nome do clube adversário.',true);return;}
   if(!state.rivalCandidate?.players?.length)return;
   if(!confirm(`Confirma que estes ${state.rivalCandidate.players.length} jogadores pertencem ao clube ${db.opponent.name}?`))return;
-  db.rivalRoster=state.rivalCandidate.players;state.rivalCandidate=null;persist();render();notify('Plantel rival guardado. Previsão atualizada.');return;
+  db.rivalTeam=db.opponent.name;db.rivalRoster=state.rivalCandidate.players;state.rivalCandidate=null;persist();render();notify('Plantel rival guardado. Previsão atualizada.');return;
  }
  if(action==='clearRival'){if(!confirm('Apagar jogadores do adversário guardados localmente?'))return;db.rivalRoster=[];persist();render();return;}
  if(action==='parsePreviewText'||action==='reviewTMCapture'){
@@ -1322,6 +1361,18 @@ function onChange(e){
  if(e.target.id==='devPosition'){state.devPosition=e.target.value;render();return;}
  if(e.target.id==='formationChoice'){state.formation=e.target.value;render();}if(e.target.id==='roleChoice'){state.position=e.target.value;state.compareA=null;state.compareB=null;render();}if(e.target.id==='compareA'||e.target.id==='compareB'){state[e.target.id]=e.target.value;render();}}
 function onSubmit(e){
+ if(e.target.id==='duelForm'){
+  e.preventDefault();
+  const data=new FormData(e.target);
+  const flanks={name:db.opponent.name,date:db.opponent.date};
+  for(const k of ['L','R']){
+   const name=String(data.get('name'+k)||'').trim().slice(0,70),pac=Number(data.get('pace'+k));
+   if(!name&&!pac)continue;
+   if(!name||!Number.isInteger(pac)||pac<1||pac>20){notify('Indica nome e velocidade de 1 a 20 ou deixa ambos em branco.',true);return;}
+   flanks[k]={name,pac};
+  }
+  db.opponent.flanks=flanks;persist();render();notify('Duelos atualizados.');return;
+ }
  if(e.target.matches('form.fitnessEntry')){
   e.preventDefault();
   const {game,pid}=e.target.dataset;
@@ -1507,6 +1558,7 @@ function onSubmit(e){
    if(!confirm('Este é outro adversário. Limpar os jogos anteriores registados para não misturar equipas?'))return;
    db.opponent.matches=[];db.rivalRoster=[];db.rivalCountry='';
   }
+  delete db.opponent.flanks;
   db.opponent.name=name;db.opponent.date=String(v.date||'').slice(0,10);
   db.opponent.venue=v.venue==='fora'?'fora':'casa';
   const note=String(v.notes||'').trim();if(note)db.opponent.notes=note.slice(0,350);
